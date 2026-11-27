@@ -28,12 +28,8 @@ from android_tv_remote.backends.shield_mouse import ShieldMouse
 from android_tv_remote.core.config import cfg
 from android_tv_remote.core.controller import AndroidTVController
 from android_tv_remote.core.discovery import DeviceDiscovery
-from android_tv_remote.ui.keyboard import (
-    DIRECTIONS,
-    SHORTCUT_ROWS,
-    TVKeyboard,
-    shortcut_action,
-)
+from android_tv_remote.ui.keyboard import TVKeyboard
+from android_tv_remote.ui.keymap import DIRECTIONS, Keymap
 from android_tv_remote.ui.surfaces import (
     DeviceDelegate,
     DeviceList,
@@ -111,6 +107,7 @@ class AndroidTVRemoteApp(QMainWindow):
 
         # Controllers
         self.tv_controller = AndroidTVController()
+        self.keymap = Keymap(cfg)
         self.pointer_client = None
         self.shield_ports = {}
         self.discovery = DeviceDiscovery(self.on_device_found, self.on_device_lost)
@@ -260,7 +257,7 @@ class AndroidTVRemoteApp(QMainWindow):
         )
         controls.addWidget(self.playback_section)
         keyboard = Surface("Keyboard input")
-        self.txt_input = TVKeyboard()
+        self.txt_input = TVKeyboard(self.keymap)
         self.txt_input.textCommitted.connect(
             lambda text: self.tv_controller.send_text(text)
         )
@@ -275,14 +272,14 @@ class AndroidTVRemoteApp(QMainWindow):
     def _build_shortcuts_card(self):
         card = Surface(layer="card")
         card.setAccessibleName("Shortcuts")
-        self.shortcuts_toggle = QPushButton("Show shortcuts  ·  F1 / ?")
+        self.shortcuts_toggle = QPushButton()
         self.shortcuts_toggle.setCheckable(True)
         card.body.addWidget(self.shortcuts_toggle)
         self.shortcuts_body = QWidget()
         grid = QGridLayout(self.shortcuts_body)
         grid.setContentsMargins(0, 0, 0, 0)
-        for row, (bindings, description) in enumerate(SHORTCUT_ROWS):
-            keys = label(" / ".join(bindings), "title")
+        for row, (bindings, description) in enumerate(self.keymap.help_rows()):
+            keys = label(bindings, "title")
             keys.setWordWrap(True)
             action = label(description)
             action.setWordWrap(True)
@@ -291,14 +288,16 @@ class AndroidTVRemoteApp(QMainWindow):
         grid.setColumnStretch(0, 2)
         grid.setColumnStretch(1, 3)
         card.body.addWidget(self.shortcuts_body)
-        self.shortcuts_body.hide()
+        self._show_shortcuts(False)
         self.shortcuts_toggle.toggled.connect(self._show_shortcuts)
         return card
 
     def _show_shortcuts(self, visible):
         self.shortcuts_body.setVisible(visible)
+        caption = ("Hide" if visible else "Show") + " shortcuts"
+        bindings = " / ".join(self.keymap.keys["help"])
         self.shortcuts_toggle.setText(
-            ("Hide" if visible else "Show") + " shortcuts  ·  F1 / ?"
+            f"{caption}  ·  {bindings}" if bindings else caption
         )
         if visible:
             self.trackpad.leave_pointer()
@@ -379,7 +378,7 @@ class AndroidTVRemoteApp(QMainWindow):
 
     def _build_trackpad_card(self):
         card = Surface("Trackpad", "card")
-        self.trackpad = TrackpadWidget()
+        self.trackpad = TrackpadWidget(self.keymap)
         card.body.addWidget(self.trackpad, 1)
         self.trackpad_buttons = QWidget()
         button_row = QHBoxLayout(self.trackpad_buttons)
@@ -885,20 +884,20 @@ class AndroidTVRemoteApp(QMainWindow):
             or QApplication.activePopupWidget()
         ):
             return super().eventFilter(watched, event)
-        action = shortcut_action(event)
+        mode = "pointer" if self.trackpad.pointer_active else "dpad"
+        action = self.keymap.action(event, mode)
         if not action or (action != "help" and not self.txt_input.isEnabled()):
             return super().eventFilter(watched, event)
-        direction = action.removeprefix("fast-")
+        direction = action.removeprefix("fast_")
         fast = direction != action
-        if (fast or action == "click") and not self.trackpad.pointer_active:
-            return super().eventFilter(watched, event)
         if event.isAutoRepeat() and action in (
             "help",
             "pointer",
             "type",
             "escape",
             "click",
-            "VOLUME_MUTE",
+            "volume_mute",
+            "media_play_pause",
         ):
             return True
         if action == "help":
@@ -927,7 +926,7 @@ class AndroidTVRemoteApp(QMainWindow):
             else:
                 self.tv_controller.send_key(key)
         else:
-            self.tv_controller.send_key(action)
+            self.tv_controller.send_key(action.upper())
         event.accept()
         return True
 

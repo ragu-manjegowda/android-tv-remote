@@ -139,9 +139,11 @@ To use your own copies of the stylesheets, set
 on composited Linux desktops the gaps between them remain transparent.
 
 The app creates `~/.config/android-tv-remote/config.json` on first launch.
-It stores only the last connected IP, paired TVs, trackpad backend, and ADB
-executable path. On startup, older files are migrated without resetting your
-pairings or changing the credentials in the adjacent `keys/` directory.
+It stores the last connected IP, paired TVs, trackpad backend, ADB executable
+path, and keyboard shortcuts. On startup the app merges missing settings
+from the [shipped defaults](src/core/config.json) into your existing file.
+It preserves your bindings, disabled actions, and pairings, and never installs
+a package-owned file over your config or the adjacent `keys/` directory.
 
 **Devices** shows discovered TVs and supports connecting by IP. Activate a TV
 card to connect, or select it to re-pair. **Remote** groups Navigation, Power
@@ -180,7 +182,7 @@ restarting the app. Only that optional backend needs the desktop `adb` tool,
 
 ### Keyboard
 
-On the **Remote** tab, press **?** or **F1** to open the **Shortcuts** card
+On the **Remote** tab, press **?** or **F1** by default to open the **Shortcuts** card
 below Keyboard input. The Navigation header shows the current mode.
 Home, Menu, Backspace, Page Up/Down, media keys, and Alt+F4 are not remote
 shortcuts. They keep their local behavior, except that Backspace deletes
@@ -189,11 +191,12 @@ text on the TV while typing in **Keyboard input**.
 | Keys | Action |
 | --- | --- |
 | H / J / K / L | D-pad left / down / up / right |
-| Shift+M or F2 | Enter pointer mode when the trackpad is ready |
+| Ctrl+M or F2 | Enter pointer mode when the trackpad is ready |
 | H / J / K / L in pointer mode | Move the TV cursor; hold to repeat, or add Shift for 4× larger steps |
 | Space in pointer mode | Left-click once |
+| Space in D-pad mode | Toggle TV play/pause once per press |
 | Ctrl+K / Ctrl+J | Volume down / up; Ctrl+H and Ctrl+L are unassigned |
-| Ctrl+M | Toggle mute |
+| m (no modifier) | Toggle mute |
 | I | Focus Keyboard input |
 | Esc or `Ctrl+[` | Leave typing or pointer mode; otherwise send TV Back |
 | Arrow keys | Move the D-pad |
@@ -206,6 +209,30 @@ input clears as it sends; use the TV field to see and edit the result.
 Left/Right move the TV caret, Backspace/Delete edit at the caret, and Enter
 sends OK. While typing, press **Esc** or `Ctrl+[` to leave the field before
 using volume shortcuts. Remote shortcuts are disabled during pairing.
+
+#### Customize shortcuts
+
+Close the app, edit the `keymaps` section in
+`~/.config/android-tv-remote/config.json`, then reopen it. The **Shortcuts**
+card shows your active bindings. Each action takes a list of single Qt key
+combinations; multiple entries are aliases. For example, this adds **P** as
+a second play/pause key and disables mute without changing pointer clicks:
+
+```json
+{
+    "keymaps": {
+        "media_play_pause": ["Space", "P"],
+        "volume_mute": []
+    }
+}
+```
+
+Missing actions gain their defaults; an existing list (even `[]`) is never
+replaced or appended to. Delete an action to restore its default. A key can
+do different things in different modes. Within one mode, the first binding
+wins, so a newly shipped default cannot take over an existing shortcut.
+The exit action (`escape`) takes priority so you can always release the
+pointer. Invalid or conflicting shortcuts are skipped and logged.
 
 ---
 

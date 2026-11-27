@@ -32,6 +32,7 @@ venv/
 # config folder artifacts (if user ran from source)
 .config/
 config.json
+!/src/core/config.json
 
 # Logs
 *.log

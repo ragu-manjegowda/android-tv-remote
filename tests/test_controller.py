@@ -34,6 +34,7 @@ class TestTVRemote(unittest.IsolatedAsyncioTestCase):
                 "paired_devices": [],
                 "trackpad_backend": "shield",
                 "adb_path": "adb",
+                "keymaps": Config.DEFAULT_CONFIG["keymaps"],
             },
         )
 
@@ -59,9 +60,36 @@ class TestTVRemote(unittest.IsolatedAsyncioTestCase):
         Config.CONFIG_FILE.write_text(json.dumps(old))
         cert = Config.KEYS_DIR / "cert.pem"
         cert.write_bytes(b"existing certificate")
-        self.assertEqual(Config().settings, active)
-        self.assertEqual(json.loads(Config.CONFIG_FILE.read_text()), active)
+        expected = dict(active, keymaps=Config.DEFAULT_CONFIG["keymaps"])
+        self.assertEqual(Config().settings, expected)
+        self.assertEqual(json.loads(Config.CONFIG_FILE.read_text()), expected)
         self.assertEqual(cert.read_bytes(), b"existing certificate")
+        with patch.object(Config, "save_config") as save:
+            Config()
+            save.assert_not_called()
+
+    def test_partial_keymaps_keep_overrides_and_gain_missing_defaults(self):
+        overrides = {"left": ["A"], "volume_mute": []}
+        saved = {
+            "keymaps": overrides,
+            "paired_devices": ["192.0.2.1"],
+            "trackpad_backend": "adb",
+            "extra_setting": {"user_option": False},
+        }
+        Config.CONFIG_FILE.write_text(json.dumps(saved))
+        updated = Config()
+        expected = Config.DEFAULT_CONFIG["keymaps"] | overrides
+        self.assertEqual(updated.get("keymaps"), expected)
+        self.assertEqual(
+            json.loads(Config.CONFIG_FILE.read_text())["keymaps"], expected
+        )
+        self.assertEqual(expected["media_play_pause"], ["Space"])
+        self.assertEqual(expected["click"], ["Space"])
+        self.assertEqual(Config.DEFAULT_CONFIG["keymaps"]["left"], ["H"])
+        self.assertEqual(
+            updated.settings,
+            Config.DEFAULT_CONFIG | saved | {"keymaps": expected},
+        )
         with patch.object(Config, "save_config") as save:
             Config()
             save.assert_not_called()

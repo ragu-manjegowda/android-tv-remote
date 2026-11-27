@@ -15,9 +15,11 @@ from PyQt6.QtGui import (
     QWheelEvent,
 )
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QMessageBox, QPushButton
+from PyQt6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton
 
+from android_tv_remote.core.config import Config
 from android_tv_remote.ui.app import AndroidTVRemoteApp
+from android_tv_remote.ui.keymap import Keymap
 from android_tv_remote.ui.surfaces import (
     DeviceDelegate,
     Surface,
@@ -61,6 +63,17 @@ class RemoteUiCase(unittest.TestCase):
             cls.app = QApplication.instance() or create_application()
 
     def setUp(self):
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(
+            patch.multiple(
+                Config,
+                CONFIG_DIR=directory,
+                CONFIG_FILE=directory / "config.json",
+                KEYS_DIR=directory / "keys",
+            )
+        )
+        self.config = Config()
+        self.enterContext(patch("android_tv_remote.ui.app.cfg", self.config))
         for target in (
             "android_tv_remote.ui.app.DeviceDiscovery",
             "android_tv_remote.ui.app.AndroidTVRemoteApp.auto_connect_startup",
@@ -71,6 +84,9 @@ class RemoteUiCase(unittest.TestCase):
         mouse_patch = patch("android_tv_remote.ui.app.ShieldMouse", FakeMouse)
         mouse_patch.start()
         self.addCleanup(mouse_patch.stop)
+        self.open_window()
+
+    def open_window(self):
         self.window = AndroidTVRemoteApp()
         self.addCleanup(self.window.deleteLater)
         self.addCleanup(self.window.hide)
@@ -111,6 +127,119 @@ class TestRemoteInput(RemoteUiCase):
         event = QKeyEvent(QEvent.Type.KeyPress, key, modifiers, "", True, 1)
         QApplication.sendEvent(self.window.focusWidget(), event)
 
+    def test_space_uses_focused_mode_once_per_press(self):
+        self.focus_remote()
+        keys = Qt.Key
+        self.controller.send_text = Mock()
+        self.window.findChild(QPushButton, "btn_center").setFocus()
+        self.press(keys.Key_Space)
+        self.repeat(keys.Key_Space)
+        self.press(keys.Key_Space)
+        self.press(keys.Key_F2)
+        self.press(keys.Key_Space)
+        self.repeat(keys.Key_Space)
+        self.press(keys.Key_Escape)
+        self.press(keys.Key_I)
+        self.press(keys.Key_Space)
+        self.assertEqual(
+            self.controller.send_key.call_args_list,
+            [call("MEDIA_PLAY_PAUSE")] * 2,
+        )
+        self.assertEqual(
+            self.mouse.report.call_args_list,
+            [call(1, 0, 0, 0), call(0, 0, 0, 0)],
+        )
+        self.controller.send_text.assert_called_once_with(" ")
+
+    def test_custom_keymaps_drive_actions_help_and_typing_exit(self):
+        self.window.hide()
+        self.config.set(
+            "keymaps",
+            self.config.get("keymaps")
+            | {
+                "media_play_pause": ["P"],
+                "click": ["C"],
+                "help": ["F6"],
+                "left": ["A"],
+                "escape": ["F8"],
+                "volume_mute": [],
+            },
+        )
+        self.open_window()
+        self.focus_remote()
+        keys = Qt.Key
+        self.press(keys.Key_P)
+        self.press(keys.Key_A)
+        self.press(keys.Key_H)
+        self.press(keys.Key_M)
+        self.press(keys.Key_F2)
+        self.press(keys.Key_P)
+        self.press(keys.Key_A)
+        self.press(keys.Key_C)
+        self.press(keys.Key_F8)
+        self.press(keys.Key_I)
+        self.press(keys.Key_Escape)
+        self.assertTrue(self.window.txt_input.hasFocus())
+        self.press(keys.Key_F8)
+        self.assertFalse(self.window.txt_input.hasFocus())
+        self.press(keys.Key_Question)
+        self.assertFalse(self.window.shortcuts_body.isVisible())
+        self.press(keys.Key_F1)
+        self.assertFalse(self.window.shortcuts_body.isVisible())
+        self.press(keys.Key_F6)
+        self.assertTrue(self.window.shortcuts_body.isVisible())
+        labels = [
+            label.text() for label in self.window.shortcuts_body.findChildren(QLabel)
+        ]
+        self.assertIn("P", labels)
+        self.assertIn("C", labels)
+        self.assertNotIn("Toggle mute", labels)
+        self.assertIn("F6", self.window.shortcuts_toggle.text())
+        self.assertIn("F8", self.pad.capture_hint)
+        self.assertEqual(
+            self.controller.send_key.call_args_list,
+            [call("MEDIA_PLAY_PAUSE"), call("DPAD_LEFT")],
+        )
+        self.assertEqual(
+            self.mouse.report.call_args_list,
+            [call(0, -12, 0, 0), call(1, 0, 0, 0), call(0, 0, 0, 0)],
+        )
+
+    def test_invalid_keymaps_do_not_overwrite_edits(self):
+        defaults = Config.DEFAULT_CONFIG["keymaps"]
+        for override, action, expected in (
+            ({"typo": []}, "help", ["?", "F1"]),
+            ({"help": "F1"}, "help", []),
+            ({"left": ["not a key", "A"]}, "left", ["A"]),
+            ({"help": ["F1, F2"]}, "help", []),
+            ({"escape": []}, "escape", ["Esc", "Ctrl+["]),
+            ({"volume_up": ["ctrl+k"]}, "volume_up", []),
+        ):
+            with self.subTest(override=override):
+                invalid = defaults | {"type": ["T"]} | override
+                self.config.set("keymaps", invalid)
+                with self.assertLogs("android_tv_remote.ui.keymap", level="WARNING"):
+                    keymap = Keymap(self.config)
+                self.assertEqual(keymap.keys[action], expected)
+                self.assertEqual(keymap.keys["type"], ["T"])
+                self.assertEqual(Config().get("keymaps"), invalid)
+
+    def test_existing_shortcut_wins_over_new_default_after_upgrade(self):
+        self.config.set("keymaps", {"volume_mute": ["Space"]})
+        migrated = Config()
+        with self.assertLogs("android_tv_remote.ui.keymap", level="WARNING"):
+            keymap = Keymap(migrated)
+        event = QKeyEvent(
+            QEvent.Type.KeyPress,
+            Qt.Key.Key_Space,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        self.assertEqual(keymap.action(event, "dpad"), "volume_mute")
+        self.assertEqual(keymap.action(event, "pointer"), "volume_mute")
+        self.assertEqual(keymap.keys["media_play_pause"], [])
+        self.assertEqual(keymap.keys["click"], [])
+        self.assertEqual(Config().get("keymaps")["volume_mute"], ["Space"])
+
     def test_navigation_volume_and_unmapped_keys(self):
         self.focus_remote()
         self.controller.send_text = Mock()
@@ -126,9 +255,12 @@ class TestRemoteInput(RemoteUiCase):
         ):
             self.press(key)
         control = Qt.KeyboardModifier.ControlModifier
-        for key in (keys.Key_H, keys.Key_J, keys.Key_K, keys.Key_L, keys.Key_M):
+        for key in (keys.Key_H, keys.Key_J, keys.Key_K, keys.Key_L):
             self.press(key, control)
-        self.repeat(keys.Key_M, control)
+        self.press(keys.Key_M, Qt.KeyboardModifier.ShiftModifier)
+        self.assertFalse(self.pad.pointer_active)
+        self.press(keys.Key_M)
+        self.repeat(keys.Key_M)
         self.press(keys.Key_X)
         self.assertEqual(
             self.controller.send_key.call_args_list,
@@ -152,7 +284,7 @@ class TestRemoteInput(RemoteUiCase):
         keys = Qt.Key
         shift = Qt.KeyboardModifier.ShiftModifier
         for key, modifiers in (
-            (keys.Key_M, shift),
+            (keys.Key_M, Qt.KeyboardModifier.ControlModifier),
             (keys.Key_F2, Qt.KeyboardModifier.NoModifier),
         ):
             with self.subTest(key=key):
@@ -288,10 +420,10 @@ class TestRemoteInput(RemoteUiCase):
         editor = self.window.txt_input
         self.assertTrue(editor.hasFocus())
         self.assertEqual(self.window.input_mode.text(), "Typing mode")
-        QTest.keyClicks(editor, "hello? hjkl M!")
+        QTest.keyClicks(editor, "hello? hjkl mM!")
         self.assertEqual(
             self.controller.send_text.call_args_list,
-            [call(char) for char in "hello? hjkl M!"],
+            [call(char) for char in "hello? hjkl mM!"],
         )
         self.controller.send_text.reset_mock()
         translated = QKeyEvent(
@@ -368,7 +500,7 @@ class TestRemoteInput(RemoteUiCase):
         self.focus_remote()
         self.press(Qt.Key.Key_F2)
         self.mouse.failed.emit("Disconnected")
-        self.press(Qt.Key.Key_M, Qt.KeyboardModifier.ShiftModifier)
+        self.press(Qt.Key.Key_M, Qt.KeyboardModifier.ControlModifier)
         self.assertFalse(self.pad.pointer_active)
         self.assertEqual(self.window.input_mode.text(), "D-pad mode")
         self.press(Qt.Key.Key_H)

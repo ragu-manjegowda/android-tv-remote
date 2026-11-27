@@ -8,18 +8,33 @@ from tempfile import NamedTemporaryFile
 
 logger = logging.getLogger(__name__)
 
+_RETIRED = {
+    "theme",
+    "screen_mirroring",
+    "audio_forwarding",
+    "input",
+    "scrcpy_path",
+}
+
+
+def _merge_defaults(saved, defaults):
+    merged = saved.copy()
+    for key, value in defaults.items():
+        if key not in saved:
+            merged[key] = deepcopy(value)
+        elif isinstance(value, dict) and isinstance(saved[key], dict):
+            merged[key] = _merge_defaults(saved[key], value)
+    return merged
+
 
 class Config:
     APP_NAME = "Android TV Remote"
     CONFIG_DIR = Path.home() / ".config" / "android-tv-remote"
     CONFIG_FILE = CONFIG_DIR / "config.json"
     KEYS_DIR = CONFIG_DIR / "keys"
-    DEFAULT_CONFIG = {
-        "last_connected_device_ip": None,
-        "paired_devices": [],
-        "trackpad_backend": "shield",
-        "adb_path": "adb",
-    }
+    DEFAULT_CONFIG = json.loads(
+        Path(__file__).with_suffix(".json").read_text(encoding="utf-8")
+    )
 
     def __init__(self):
         self.KEYS_DIR.mkdir(parents=True, exist_ok=True)
@@ -37,8 +52,9 @@ class Config:
             logger.warning("Expected a JSON object in %s", self.CONFIG_FILE)
             return
 
-        self.settings.update(
-            (name, saved[name]) for name in self.DEFAULT_CONFIG if name in saved
+        self.settings = _merge_defaults(
+            {name: value for name, value in saved.items() if name not in _RETIRED},
+            self.DEFAULT_CONFIG,
         )
         if self.settings != saved:
             self.save_config()

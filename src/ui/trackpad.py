@@ -2,13 +2,27 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QCursor, QFont, QPainter, QPalette, QPen
 from PyQt6.QtWidgets import QApplication, QSizePolicy, QWidget
 
+from android_tv_remote.ui.keymap import DIRECTIONS
+
 
 class TrackpadWidget(QWidget):
     mouseReport = pyqtSignal(int, int, int, int)
     pointerModeChanged = pyqtSignal()
 
-    def __init__(self, parent=None):
+    def __init__(self, keymap, parent=None):
         super().__init__(parent)
+        escape = keymap.keys["escape"][0]
+        click = keymap.keys["click"]
+        moves = "/".join(next(iter(keymap.keys[name]), "—") for name in DIRECTIONS)
+        self.capture_hint = (
+            "Slide to move the TV cursor • Tap to click\n"
+            f"Two fingers to scroll • {escape} to release"
+        )
+        self.pointer_hint = (
+            f"{moves} to move\n"
+            + (f"{click[0]} to click • " if click else "")
+            + f"{escape} to leave"
+        )
         self.setMinimumSize(200, max(96, self.fontMetrics().height() * 6))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setAccessibleName("Trackpad")
@@ -51,9 +65,9 @@ class TrackpadWidget(QWidget):
         if self.status is not None:
             label = self.status
         elif self.captured:
-            label = "Slide to move the TV cursor • Tap to click\nTwo fingers to scroll • Esc to release"
+            label = self.capture_hint
         elif self.pointer_active:
-            label = "H/J/K/L to move • Hold Shift for larger steps\nSpace to click • Esc to leave"
+            label = self.pointer_hint
         elif self.can_capture:
             label = "Click here to control the TV cursor"
         else:

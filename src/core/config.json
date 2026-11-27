@@ -1,0 +1,78 @@
+{
+    "last_connected_device_ip": null,
+    "paired_devices": [],
+    "trackpad_backend": "shield",
+    "adb_path": "adb",
+    "keymaps": {
+        "help": [
+            "?",
+            "F1"
+        ],
+        "pointer": [
+            "Ctrl+M",
+            "F2"
+        ],
+        "left": [
+            "H"
+        ],
+        "down": [
+            "J"
+        ],
+        "up": [
+            "K"
+        ],
+        "right": [
+            "L"
+        ],
+        "fast_left": [
+            "Shift+H"
+        ],
+        "fast_down": [
+            "Shift+J"
+        ],
+        "fast_up": [
+            "Shift+K"
+        ],
+        "fast_right": [
+            "Shift+L"
+        ],
+        "media_play_pause": [
+            "Space"
+        ],
+        "click": [
+            "Space"
+        ],
+        "type": [
+            "I"
+        ],
+        "escape": [
+            "Esc",
+            "Ctrl+["
+        ],
+        "volume_down": [
+            "Ctrl+K"
+        ],
+        "volume_up": [
+            "Ctrl+J"
+        ],
+        "volume_mute": [
+            "M"
+        ],
+        "dpad_left": [
+            "Left"
+        ],
+        "dpad_down": [
+            "Down"
+        ],
+        "dpad_up": [
+            "Up"
+        ],
+        "dpad_right": [
+            "Right"
+        ],
+        "dpad_center": [
+            "Enter",
+            "Return"
+        ]
+    }
+}
