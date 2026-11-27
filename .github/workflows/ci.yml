@@ -60,6 +60,8 @@ jobs:
   desktop:
     name: Desktop UI / ${{ matrix.suite.name }}
     needs: validate
+    env:
+      UV_NO_EDITABLE: "true"
     runs-on: ubuntu-latest
     container: archlinux:latest
     timeout-minutes: 20

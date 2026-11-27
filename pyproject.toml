@@ -1,6 +1,6 @@
 [build-system]
-requires = ["uv_build>=0.13,<0.14"]
-build-backend = "uv_build"
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "android-tv-remote"
@@ -31,11 +31,16 @@ dependencies = [
 [project.scripts]
 android-tv-remote = "android_tv_remote.__main__:main"
 
-[tool.uv.build-backend]
-source-include = [
-    ".python-version", "uv.lock", "scripts/*.sh", "packaging/linux/*.desktop",
-    "tests/*.py", "tools/**/*.py", "assets/*.png", "docs/*.html",
+[tool.setuptools]
+package-dir = {android_tv_remote = "src"}
+packages = [
+    "android_tv_remote", "android_tv_remote.backends",
+    "android_tv_remote.core", "android_tv_remote.ui",
 ]
+include-package-data = false
+
+[tool.setuptools.package-data]
+"android_tv_remote.ui" = ["themes/*.qss", "themes/LICENSE"]
 
 [tool.mypy]
 cache_dir = "build/mypy"

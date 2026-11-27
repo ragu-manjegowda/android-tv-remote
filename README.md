@@ -104,14 +104,17 @@ to exercise X11 pointer capture. Automated tests do not need a TV.
 
 | Path | Purpose |
 | --- | --- |
-| `src/android_tv_remote/core/` | Configuration, discovery, and Android TV control |
-| `src/android_tv_remote/backends/` | Shield and optional ADB mouse transports |
-| `src/android_tv_remote/ui/` | Qt application, Solarized surfaces, and trackpad widget |
+| `src/core/` | Configuration, discovery, and Android TV control |
+| `src/backends/` | Shield and optional ADB mouse transports |
+| `src/ui/` | Qt application, Solarized surfaces, and trackpad widget |
 | `tests/` | Automated controller, protocol, and desktop UI suites |
 | `tools/` | Manual TV exerciser; not installed with the app |
 | `scripts/`, `packaging/linux/` | System installer and desktop entry |
 | `build/` | Local environment, bytecode, type-checker cache, and distributions |
 
+Setuptools maps `src/` to the installed `android_tv_remote` package, so
+`src/ui/` is imported as `android_tv_remote.ui`. Use `uv sync` for an
+editable checkout rather than adding `src/` to `PYTHONPATH`.
 The exports keep the environment and bytecode under `build/` for this shell.
 Declare dependency ranges in `pyproject.toml`. Commit the generated `uv.lock`
 so development and CI use the same resolved versions. Normal app settings and
