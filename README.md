@@ -202,6 +202,19 @@ sends OK. Remote shortcuts don't take over the typing or pairing fields.
 
 ## ❓ Troubleshooting
 
+**Logs:** Launch the remote from the desktop menu, then follow its log with
+`journalctl --user -t android-tv-remote -f`. Use
+`journalctl --user -t android-tv-remote -b -p warning` to see warnings and
+errors from this boot. The package does not install or enable a user service.
+If you run your own unit, `journalctl --user -u android-tv-remote.service`
+shows that unit’s output. Running `android-tv-remote` directly in a terminal
+writes to stderr; use `systemd-cat -t android-tv-remote android-tv-remote`
+to send that launch to the journal instead.
+
+The app formats and writes Python log messages on a background thread and
+flushes them on normal exit. Routine key presses and pointer movement are
+not logged at the default level.
+
 *   **Device Not Found**: Ensure both PC and TV are on the same **Wi-Fi 2.4GHz/5GHz** network. Ethernet connections sometimes block multicast discovery.
 *   **Pairing Code Loop**: If the app keeps asking for a code, remove "Linux TV Remote" from your TV's *Settings -> Remotes & Accessories* menu and pair again.
 

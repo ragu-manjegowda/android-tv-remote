@@ -149,6 +149,16 @@ class TestTVRemote(unittest.IsolatedAsyncioTestCase):
         controller.send_text("")
         controller.client.send_text.assert_not_called()
 
+    def test_text_send_errors_do_not_log_typed_content(self):
+        controller = AndroidTVController()
+        controller.is_connected = True
+        controller.client = Mock(spec=AndroidTVRemote)
+        controller.client.send_text.side_effect = ValueError("private text")
+        with self.assertLogs("android_tv_remote.core.controller", "ERROR") as logs:
+            controller.send_text("private text")
+        self.assertIn("ValueError", logs.output[0])
+        self.assertNotIn("private text", logs.output[0])
+
 
 if __name__ == "__main__":
     unittest.main()

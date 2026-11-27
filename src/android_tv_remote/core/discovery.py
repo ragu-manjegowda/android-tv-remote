@@ -93,6 +93,6 @@ class DeviceDiscovery:
             "manufacturer": properties.get("mf", "Unknown"),
         }
 
-        logger.info(f"Discovered device: {device_info}")
+        logger.info("Discovered device: %s", device_info)
         self.discovered_devices[ip] = device_info
         self.on_device_found(device_info)

@@ -40,7 +40,7 @@ class AndroidTVController:
             # 1. ALWAYS initialize/ensure client exists if we have an IP
             # This allows pairing (port 6467) to work even if 6466 is closed.
             if not self.client or self.ip_address != ip_address:
-                logger.info(f"Initializing remote client for {ip_address}...")
+                logger.info("Initializing remote client for %s...", ip_address)
                 self.client = AndroidTVRemote(
                     client_name="Linux TV Remote",
                     certfile=self.cert_path,
@@ -50,7 +50,7 @@ class AndroidTVController:
                 await self.client.async_generate_cert_if_missing()
 
             # 2. Diagnostic check for Remote Protocol (Port 6466)
-            logger.info(f"Running network diagnostics (Port 6466) for {ip_address}...")
+            logger.info("Running network diagnostics (Port 6466) for %s...", ip_address)
             is_reachable = await self._check_port(ip_address, 6466)
             if not is_reachable:
                 # We log it but if wait_for_ready=False (likely pairing flow), we might still want to return
@@ -66,12 +66,12 @@ class AndroidTVController:
                     )
                     return True  # Returning True here is fine for pairing flow
 
-            logger.info(f"Port 6466 is open. Connecting to {ip_address}...")
+            logger.info("Port 6466 is open. Connecting to %s...", ip_address)
 
             # Try to connect with retries
             for attempt in range(1, 3):
                 try:
-                    logger.info(f"Connection attempt {attempt} to {ip_address}...")
+                    logger.info("Connection attempt %s to %s...", attempt, ip_address)
                     # Note: We already ensured self.client exists above.
                     # If it was already connected, we might need to disconnect first if it's a new attempt.
                     if attempt > 1:
@@ -88,7 +88,7 @@ class AndroidTVController:
                     ready_event = asyncio.Event()
 
                     def availability_callback(is_available):
-                        logger.info(f"Availability signal: {is_available}")
+                        logger.info("Availability signal: %s", is_available)
                         self.is_connected = is_available
                         if is_available:
                             ready_event.set()
@@ -115,14 +115,15 @@ class AndroidTVController:
 
                     # Handshake check (non-blocking for the return)
                     try:
-                        logger.info(f"Waiting for TV handshake (attempt {attempt})...")
+                        logger.info("Waiting for TV handshake (attempt %s)...", attempt)
                         # Some TVs are very slow to send 'available', we'll wait a bit
                         # but we won't block the caller if they want to send keys immediately.
                         await asyncio.wait_for(ready_event.wait(), timeout=5.0)
                         logger.info("TV handshake complete.")
                     except asyncio.TimeoutError:
                         logger.warning(
-                            f"Handshake slow on attempt {attempt}. Proceeding optimistically."
+                            "Handshake slow on attempt %s. Proceeding optimistically.",
+                            attempt,
                         )
 
                     self.client.keep_reconnecting()
@@ -130,7 +131,7 @@ class AndroidTVController:
                     return True
 
                 except Exception as e:
-                    logger.error(f"Connect failed on attempt {attempt}: {e}")
+                    logger.error("Connect failed on attempt %s: %s", attempt, e)
                     self.is_connected = False
                     if attempt == 1:
                         await asyncio.sleep(1)
@@ -187,16 +188,15 @@ class AndroidTVController:
         Send a key press.
         """
         if not self.client:
-            logger.warning(f"send_key: No client initialized. Key: {key_code}")
+            logger.warning("Cannot send key %s: no client initialized", key_code)
             return
 
-        # Logging state
-        logger.info(f"send_key attempt: {key_code}, is_connected={self.is_connected}")
+        logger.debug("Sending remote key %s", key_code)
 
         try:
             self.client.send_key_command(key_code, direction)
         except Exception as e:
-            logger.error(f"Failed to send key: {e}")
+            logger.error("Failed to send key: %s", e)
 
     def send_text(self, text: str):
         """Send text input (keyboard forwarding)."""
@@ -205,8 +205,8 @@ class AndroidTVController:
 
         try:
             self.client.send_text(text)
-        except Exception:
-            logger.warning("TV text input failed")
+        except Exception as error:
+            logger.error("TV text input failed (%s)", type(error).__name__)
             if self.on_error_callback:
                 self.on_error_callback("Could not send text to the TV.")
 
@@ -217,7 +217,7 @@ class AndroidTVController:
         try:
             self.client.send_launch_app_command(app_link)
         except Exception as e:
-            logger.error(f"Failed to launch app: {e}")
+            logger.error("Failed to launch app: %s", e)
 
     async def reset_keys(self):
         """Delete current keys to force a fresh pairing."""
@@ -236,7 +236,7 @@ class AndroidTVController:
             logger.info("Keys successfully reset.")
             return True
         except Exception as e:
-            logger.error(f"Failed to reset keys: {e}")
+            logger.error("Failed to reset keys: %s", e)
             return False
 
     async def _check_port(self, host: str, port: int, timeout: float = 3.0) -> bool:

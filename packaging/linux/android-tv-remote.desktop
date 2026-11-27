@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Android TV Remote
 Comment=Control your Android TV
-Exec=android-tv-remote
+Exec=systemd-cat --identifier=android-tv-remote android-tv-remote
 Icon=utilities-terminal
 Terminal=false
 Type=Application

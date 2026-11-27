@@ -44,6 +44,7 @@ jobs:
       matrix:
         suite:
           - { name: Config and controller, target: tests.test_controller }
+          - { name: Application logging, target: tests.test_logging }
           - { name: Shield protocol, target: tests.test_shield_mouse }
     steps:
       - *bootstrap

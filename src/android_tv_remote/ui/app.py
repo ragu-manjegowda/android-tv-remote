@@ -940,10 +940,6 @@ class AndroidTVRemoteApp(QMainWindow):
 
 
 def main():
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    )
     app = create_application()
 
     loop = qasync.QEventLoop(app)

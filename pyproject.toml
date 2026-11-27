@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [project.scripts]
-android-tv-remote = "android_tv_remote.ui.app:main"
+android-tv-remote = "android_tv_remote.__main__:main"
 
 [tool.uv.build-backend]
 source-include = [
