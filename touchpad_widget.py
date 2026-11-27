@@ -8,7 +8,7 @@ class TrackpadWidget(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(200, 140)
+        self.setMinimumSize(200, max(96, self.fontMetrics().height() * 6))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setAccessibleName("Trackpad")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -36,7 +36,7 @@ class TrackpadWidget(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         palette = self.palette()
-        painter.setBrush(palette.brush(QPalette.ColorRole.Window))
+        painter.setBrush(palette.brush(QPalette.ColorRole.Button))
         painter.setPen(QPen(palette.color(QPalette.ColorRole.Mid), 1))
         painter.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1), 16, 16)
         painter.setPen(QPen(palette.color(QPalette.ColorRole.ButtonText)))

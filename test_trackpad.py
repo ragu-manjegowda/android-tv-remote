@@ -1,14 +1,16 @@
+import asyncio
 import os
 import sys
 import unittest
-from unittest.mock import Mock, call, patch
+from unittest.mock import AsyncMock, Mock, call, patch
 
 from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, Qt, pyqtSignal
-from PyQt6.QtGui import QMouseEvent, QWheelEvent
+from PyQt6.QtGui import QMouseEvent, QPalette, QWheelEvent
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QGroupBox, QPushButton
+from PyQt6.QtWidgets import QApplication, QMessageBox, QPushButton
 
 from tv_remote_app import AndroidTVRemoteApp, create_application
+from ui_surfaces import DeviceDelegate, Surface
 
 
 class FakeMouse(QObject):
@@ -20,6 +22,8 @@ class FakeMouse(QObject):
     def __init__(self, keys_dir, parent):
         super().__init__(parent)
         self.host = "192.0.2.1"
+        self.record = Mock()
+        self.record.is_file.return_value = True
         self.start = Mock()
         self.close = Mock()
         self.report = Mock()
@@ -147,8 +151,8 @@ class TestTrackpad(unittest.TestCase):
         self.app.processEvents()
         scroll = self.window.remote_scroll
         navigation = scroll.widget().layout().itemAt(0).widget()
-        self.assertIsInstance(navigation, QGroupBox)
-        self.assertEqual(navigation.title(), "Navigation")
+        self.assertIsInstance(navigation, Surface)
+        self.assertEqual(navigation.accessibleName(), "Navigation")
         self.assertTrue(navigation.isAncestorOf(self.pad))
         buttons = {
             button.text(): button for button in navigation.findChildren(QPushButton)
@@ -182,9 +186,9 @@ class TestTrackpad(unittest.TestCase):
         for width in (640, 960):
             self.window.resize(width, 800)
             self.app.processEvents()
-            dpad_width = navigation.layout().itemAt(0).geometry().width()
+            dpad_width = self.window.dpad_card.width()
             self.assertAlmostEqual(
-                dpad_width / (dpad_width + self.pad.width()),
+                dpad_width / (dpad_width + self.window.trackpad_card.width()),
                 5 / 11,
                 delta=0.01,
             )
@@ -218,6 +222,10 @@ class TestTrackpad(unittest.TestCase):
         self.assertIs(self.window.pointer_client, self.mouse)
         self.mouse.start.assert_called_once_with("192.0.2.1", 8987)
         self.mouse.failed.emit("Approve the connection on the TV.")
+        self.assertEqual(
+            self.window.connection_state.text(),
+            "Remote connected · Trackpad unavailable",
+        )
         self.assertFalse(self.pad.isEnabled())
         self.assertFalse(self.window.trackpad_buttons.isEnabled())
         self.assertTrue(self.window.trackpad_retry.isVisible())
@@ -229,8 +237,14 @@ class TestTrackpad(unittest.TestCase):
         self.mouse.close.assert_called_once_with()
         self.assertFalse(self.window.trackpad_retry.isVisible())
         replacement.ready.emit()
+        self.assertEqual(
+            self.window.connection_state.text(),
+            "Remote connected · Trackpad ready",
+        )
         self.assertTrue(self.window.trackpad_buttons.isEnabled())
         self.window.handle_disconnected()
+        self.assertFalse(self.window.dpad_card.isEnabled())
+        self.assertTrue(self.window.connection_state.isHidden())
         self.assertFalse(self.pad.isEnabled())
         replacement.close.assert_called_once_with()
         self.controller.ip_address = "192.0.2.2"
@@ -244,14 +258,109 @@ class TestTrackpad(unittest.TestCase):
         self.window.trackpad_retry.click()
         self.mouse.request_pairing.assert_called_once_with()
         self.mouse.pinRequested.emit()
+        self.assertEqual(
+            self.window.connection_state.text(),
+            "Remote connected · Trackpad needs PIN",
+        )
         self.app.processEvents()
         pin_row = self.window.trackpad_pin_row
         navigation = self.window.remote_tab.layout().itemAt(0).widget()
         self.assertTrue(pin_row.isVisible())
-        self.assertTrue(navigation.contentsRect().contains(pin_row.geometry()))
+        self.assertTrue(
+            navigation.contentsRect().contains(
+                pin_row.mapTo(navigation, pin_row.rect().bottomRight())
+            )
+        )
         self.assertGreaterEqual(self.pad.height(), self.pad.minimumHeight())
         QTest.keyClicks(self.window.trackpad_pin, "047082")
         QTest.keyClick(self.window.trackpad_pin, Qt.Key.Key_Return)
         self.mouse.submit_pin.assert_called_once_with("047082")
         self.assertEqual(self.window.trackpad_pin.text(), "")
         self.controller.send_key.assert_not_called()
+
+    def test_columns_reflow_without_reordering_buttons(self):
+        power, volume = self.window.power_section, self.window.volume_section
+        for width in (540, 960, 540):
+            self.window.resize(width, 800)
+            self.app.processEvents()
+            self.assertEqual(power.y() == volume.y(), width == 960)
+            buttons = volume.findChildren(QPushButton)
+            self.assertEqual(
+                [button.text() for button in buttons],
+                ["Vol −", "Mute", "Vol +"],
+            )
+            self.assertEqual(len({button.y() for button in buttons}), 1)
+            self.assertEqual(
+                self.window.remote_scroll.horizontalScrollBar().maximum(), 0
+            )
+        volume.findChildren(QPushButton)[1].click()
+        self.controller.send_key.assert_called_once_with("VOLUME_MUTE")
+
+    def test_sections_and_cards_are_opaque_but_gutters_are_clear(self):
+        self.window.resize(960, 800)
+        self.app.processEvents()
+        card = self.window.dpad_card
+        navigation = self.window.remote_scroll.body.itemAt(0).widget()
+        image = self.window.grab().toImage()
+
+        def surface_color(widget):
+            return image.pixelColor(
+                widget.mapTo(self.window, QPoint(widget.width() // 2, 4))
+            )
+
+        section_color, card_color = surface_color(navigation), surface_color(card)
+        self.assertEqual((section_color.alpha(), card_color.alpha()), (255, 255))
+        self.assertNotEqual(section_color, card_color)
+        if sys.platform.startswith("linux"):
+            self.assertEqual(image.pixelColor(0, 0).alpha(), 0)
+            gap = navigation.mapTo(
+                self.window, navigation.rect().bottomLeft() + QPoint(24, 4)
+            )
+            self.assertEqual(image.pixelColor(gap).alpha(), 0)
+
+    def test_device_cards_follow_discovery_selection_and_connection(self):
+        self.window.tabs.setCurrentWidget(self.window.devices_tab)
+        self.assertTrue(self.window.empty_devices.isVisible())
+        self.assertFalse(self.window.repair_button.isEnabled())
+        info = {
+            "name": "Shield (living room)",
+            "ip": self.controller.ip_address,
+            "port": 6466,
+        }
+        self.window.device_found_sig.emit(info)
+        self.window.device_found_sig.emit(info)
+        listing = self.window.device_list_widget
+        self.assertEqual(listing.count(), 1)
+        self.assertFalse(self.window.empty_devices.isVisible())
+        self.app.processEvents()
+        viewport = listing.viewport()
+        row = listing.visualItemRect(listing.item(0))
+        self.assertEqual(
+            viewport.grab().toImage().pixelColor(row.center()),
+            self.app.palette().color(QPalette.ColorRole.Window),
+        )
+        listing.setCurrentRow(0)
+        self.assertTrue(self.window.repair_button.isEnabled())
+        self.assertEqual(listing.item(0).data(DeviceDelegate.status_role), "Connected")
+        self.assertEqual(self.window.connection_title.text(), info["name"])
+        self.controller.is_connected = False
+        self.controller.is_paired = Mock(return_value=True)
+        self.window.handle_disconnected()
+        self.assertEqual(listing.item(0).text(), info["name"])
+        self.assertEqual(listing.item(0).data(DeviceDelegate.status_role), "Paired")
+        self.window.device_lost_sig.emit(info)
+        self.assertTrue(self.window.empty_devices.isVisible())
+        self.assertFalse(self.window.repair_button.isEnabled())
+
+    def test_recovery_requires_explicit_confirmation(self):
+        self.controller.reset_keys = AsyncMock(return_value=True)
+
+        async def clear(answer):
+            with patch.object(QMessageBox, "question", return_value=answer):
+                await self.window.reset_pairing_keys()
+
+        asyncio.run(clear(QMessageBox.StandardButton.No))
+        self.controller.reset_keys.assert_not_awaited()
+        asyncio.run(clear(QMessageBox.StandardButton.Yes))
+        self.controller.reset_keys.assert_awaited_once()
+        self.mouse.record.unlink.assert_not_called()

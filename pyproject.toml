@@ -29,4 +29,4 @@ dependencies = [
 android-tv-remote = "tv_remote_app:main"
 
 [tool.setuptools]
-py-modules = ["tv_remote_app", "android_tv_controller", "device_discovery", "adb_mouse", "shield_mouse", "shield_protocol", "touchpad_widget", "config"]
+py-modules = ["tv_remote_app", "ui_surfaces", "android_tv_controller", "device_discovery", "adb_mouse", "shield_mouse", "shield_protocol", "touchpad_widget", "config"]

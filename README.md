@@ -6,7 +6,7 @@ point, click, and scroll on NVIDIA Shield TV without ADB, and a Solarized
 interface that matches my Linux desktop in both light and dark mode.
 
 <div align="center">
-  <img src="assets/preview_remote.png" alt="Android TV Remote Main UI" width="300" />
+  <img src="assets/preview_remote.png" alt="Remote tab with D-pad and trackpad cards side by side" width="620" />
 </div>
 
 <div align="center">
@@ -47,7 +47,7 @@ interface that matches my Linux desktop in both light and dark mode.
 *   **Trackpad**: Slide to move the TV cursor freely, tap to click a link, or scroll with two fingers.
 *   **D-pad**: Use the separate arrows and OK button to navigate TV menus without a mouse.
 *   **⌨️ Real-Time Keyboard**: Type on your desktop keyboard and watch it appear instantly on the TV.
-*   **🌑 Premium Dark UI**: A modern, glass-morphic interface designed for OLED screens and late-night bingeing.
+*   **Solarized interface**: Distinct section and card backgrounds, visible button borders, and transparent gaps on composited Linux desktops.
 
 ---
 
@@ -111,8 +111,15 @@ On Linux, the app uses the GTK 3 palette by default when Qt's GTK platform theme
 plugin is available. Set `QT_QPA_PLATFORMTHEME` before launching to override it.
 With Python 3.11 or later, it also uses colors from the matching
 `alacritty/themes/solarized_dark.toml` or `solarized_light.toml` in your config
-directory when present. The window uses the primary background, while cards use
-the adjacent Solarized base tone and their nested controls use the window tone.
+directory when present. Sections use the adjacent Solarized base tone, while
+cards use the primary background. On composited Linux desktops, the space
+between sections shows your desktop; the controls themselves remain opaque.
+
+**Devices** shows discovered TVs and supports connecting by IP. Activate a TV
+card to connect, or select it to re-pair. **Remote** groups Navigation, Power
+& channels, Volume, Playback, and Keyboard input into sections. **Settings**
+shows the remote and trackpad connection states separately. Clearing all TV
+remote pairings requires confirmation and does not clear Shield trackpad pairings.
 
 ### Trackpad
 > **Compatibility:** We have verified the trackpad only on NVIDIA Shield TV
@@ -134,7 +141,7 @@ Connect to the TV, select **Pair trackpad**, then enter the PIN displayed on
 the Shield. This one-time pairing is separate from Android TV Remote pairing.
 The app remembers the Shield and uses its native remote service over the LAN.
 To pair a replacement Shield at the same IP, first verify the TV, then use
-**Settings → Forget this Shield's trackpad pairing**.
+**Settings → Pairing & recovery → Forget trackpad**.
 
 **Other Android TVs:** The D-pad, keyboard, and media buttons do not need ADB.
 If your TV does not offer the Shield service but supports Android's `hid`
