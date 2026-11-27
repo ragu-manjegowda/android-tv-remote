@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CI_PYTHON: '3.12.14'
+
+jobs:
+  validate:
+    name: Validate / Python and shell syntax
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 10
+    steps:
+      - &bootstrap
+        name: Install Arch tools
+        run: pacman -Syu --noconfirm --needed git uv glib2
+      - &checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check Python sources and the installer
+        run: |
+          uv run --no-project --managed-python --python "$CI_PYTHON" python -m compileall -q .
+          bash -n install.sh
+
+  backend:
+    name: Backend / ${{ matrix.suite.name }}
+    needs: validate
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - { name: Config and controller, target: test_suite }
+          - { name: Shield protocol, target: test_shield_mouse }
+    steps:
+      - *bootstrap
+      - *checkout
+      - &dependencies
+        name: Install Python dependencies
+        run: |
+          uv venv --managed-python --python "$CI_PYTHON" .venv
+          uv pip install --python .venv/bin/python --strict -r requirements.txt
+      - name: Run backend suite
+        env:
+          TARGET: ${{ matrix.suite.target }}
+        run: .venv/bin/python -B -m unittest -v "$TARGET"
+
+  desktop:
+    name: Desktop UI / ${{ matrix.suite.name }}
+    needs: validate
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - { name: D-pad and trackpad input, target: test_remote_ui.TestRemoteInput }
+          - { name: Layout and appearance, target: test_remote_ui.TestRemoteLayout }
+          - { name: Devices and pairing, target: test_remote_ui.TestDevicesAndPairing }
+    steps:
+      - *bootstrap
+      - *checkout
+      - name: Install Qt and virtual display libraries
+        run: |
+          pacman -S --noconfirm --needed xorg-server-xvfb xorg-xauth ttf-dejavu dbus \
+            fontconfig glib2 libglvnd libxkbcommon-x11 xcb-util-cursor xcb-util-keysyms xcb-util-wm
+      - *dependencies
+      - name: Run desktop suite under Xvfb
+        env:
+          TARGET: ${{ matrix.suite.target }}
+          QT_QPA_PLATFORM: xcb
+          QT_QPA_PLATFORMTHEME: generic
+        run: xvfb-run -a -s '-screen 0 1920x1080x24 -nolisten tcp' .venv/bin/python -B -m unittest -v "$TARGET"
+
+  summary:
+    name: CI passed
+    if: always()
+    needs: [validate, backend, desktop]
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every group to pass
+        env:
+          VALIDATE: ${{ needs.validate.result }}
+          BACKEND: ${{ needs.backend.result }}
+          DESKTOP: ${{ needs.desktop.result }}
+        run: |
+          {
+            echo '| Group | Result |'
+            echo '| --- | --- |'
+            printf '| Validation | %s |\n| Backend | %s |\n| Desktop UI | %s |\n' "$VALIDATE" "$BACKEND" "$DESKTOP"
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$VALIDATE:$BACKEND:$DESKTOP" = success:success:success

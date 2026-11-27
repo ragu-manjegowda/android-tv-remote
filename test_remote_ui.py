@@ -31,7 +31,7 @@ class FakeMouse(QObject):
         self.submit_pin = Mock()
 
 
-class TestTrackpad(unittest.TestCase):
+class RemoteUiCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if sys.platform.startswith("linux") and not (
@@ -79,6 +79,8 @@ class TestTrackpad(unittest.TestCase):
         )
         QApplication.sendEvent(self.pad, event)
 
+
+class TestRemoteInput(RemoteUiCase):
     def test_capture_motion_click_scroll_and_escape(self):
         if not self.pad.can_capture:
             self.skipTest("Run under X11 or Xvfb to test pointer capture")
@@ -146,6 +148,8 @@ class TestTrackpad(unittest.TestCase):
         buttons["▲"].click()
         self.controller.send_key.assert_called_once_with("DPAD_UP")
 
+
+class TestRemoteLayout(RemoteUiCase):
     def test_navigation_columns_scroll_together(self):
         self.window.resize(self.window.minimumSize())
         self.app.processEvents()
@@ -217,6 +221,48 @@ class TestTrackpad(unittest.TestCase):
         self.assertEqual(heights[0], heights[1])
         self.assertGreater(heights[2], heights[1])
 
+    def test_columns_reflow_without_reordering_buttons(self):
+        power, volume = self.window.power_section, self.window.volume_section
+        for width in (540, 960, 540):
+            self.window.resize(width, 800)
+            self.app.processEvents()
+            self.assertEqual(power.y() == volume.y(), width == 960)
+            buttons = volume.findChildren(QPushButton)
+            self.assertEqual(
+                [button.text() for button in buttons],
+                ["Vol −", "Mute", "Vol +"],
+            )
+            self.assertEqual(len({button.y() for button in buttons}), 1)
+            self.assertEqual(
+                self.window.remote_scroll.horizontalScrollBar().maximum(), 0
+            )
+        volume.findChildren(QPushButton)[1].click()
+        self.controller.send_key.assert_called_once_with("VOLUME_MUTE")
+
+    def test_sections_and_cards_are_opaque_but_gutters_are_clear(self):
+        self.window.resize(960, 800)
+        self.app.processEvents()
+        card = self.window.dpad_card
+        navigation = self.window.remote_scroll.body.itemAt(0).widget()
+        image = self.window.grab().toImage()
+
+        def surface_color(widget):
+            return image.pixelColor(
+                widget.mapTo(self.window, QPoint(widget.width() // 2, 4))
+            )
+
+        section_color, card_color = surface_color(navigation), surface_color(card)
+        self.assertEqual((section_color.alpha(), card_color.alpha()), (255, 255))
+        self.assertNotEqual(section_color, card_color)
+        if sys.platform.startswith("linux"):
+            self.assertEqual(image.pixelColor(0, 0).alpha(), 0)
+            gap = navigation.mapTo(
+                self.window, navigation.rect().bottomLeft() + QPoint(24, 4)
+            )
+            self.assertEqual(image.pixelColor(gap).alpha(), 0)
+
+
+class TestDevicesAndPairing(RemoteUiCase):
     def test_retry_and_reconnect(self):
         self.window.handle_connected()
         self.assertIs(self.window.pointer_client, self.mouse)
@@ -277,46 +323,6 @@ class TestTrackpad(unittest.TestCase):
         self.mouse.submit_pin.assert_called_once_with("047082")
         self.assertEqual(self.window.trackpad_pin.text(), "")
         self.controller.send_key.assert_not_called()
-
-    def test_columns_reflow_without_reordering_buttons(self):
-        power, volume = self.window.power_section, self.window.volume_section
-        for width in (540, 960, 540):
-            self.window.resize(width, 800)
-            self.app.processEvents()
-            self.assertEqual(power.y() == volume.y(), width == 960)
-            buttons = volume.findChildren(QPushButton)
-            self.assertEqual(
-                [button.text() for button in buttons],
-                ["Vol −", "Mute", "Vol +"],
-            )
-            self.assertEqual(len({button.y() for button in buttons}), 1)
-            self.assertEqual(
-                self.window.remote_scroll.horizontalScrollBar().maximum(), 0
-            )
-        volume.findChildren(QPushButton)[1].click()
-        self.controller.send_key.assert_called_once_with("VOLUME_MUTE")
-
-    def test_sections_and_cards_are_opaque_but_gutters_are_clear(self):
-        self.window.resize(960, 800)
-        self.app.processEvents()
-        card = self.window.dpad_card
-        navigation = self.window.remote_scroll.body.itemAt(0).widget()
-        image = self.window.grab().toImage()
-
-        def surface_color(widget):
-            return image.pixelColor(
-                widget.mapTo(self.window, QPoint(widget.width() // 2, 4))
-            )
-
-        section_color, card_color = surface_color(navigation), surface_color(card)
-        self.assertEqual((section_color.alpha(), card_color.alpha()), (255, 255))
-        self.assertNotEqual(section_color, card_color)
-        if sys.platform.startswith("linux"):
-            self.assertEqual(image.pixelColor(0, 0).alpha(), 0)
-            gap = navigation.mapTo(
-                self.window, navigation.rect().bottomLeft() + QPoint(24, 4)
-            )
-            self.assertEqual(image.pixelColor(gap).alpha(), 0)
 
     def test_device_cards_follow_discovery_selection_and_connection(self):
         self.window.tabs.setCurrentWidget(self.window.devices_tab)

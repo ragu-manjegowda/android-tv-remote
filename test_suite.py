@@ -1,48 +1,52 @@
 import unittest
-import sys
-import os
+from copy import deepcopy
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import AsyncMock, patch
 
-# Add project root to path
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-
-from config import Config
 from android_tv_controller import AndroidTVController
+from config import Config
 
-class TestTVRemote(unittest.TestCase):
-    
+
+class TestTVRemote(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(
+            patch.multiple(
+                Config,
+                CONFIG_DIR=directory,
+                CONFIG_FILE=directory / "config.json",
+                KEYS_DIR=directory / "keys",
+                DEFAULT_CONFIG=deepcopy(Config.DEFAULT_CONFIG),
+            )
+        )
+        self.config = Config()
+
     def test_config_defaults(self):
-        """Test configuration default values."""
-        cfg = Config()
-        self.assertEqual(cfg.get("app_name", "Android TV Remote"), "Android TV Remote")
-        self.assertTrue(cfg.get("audio_forwarding"))
-        
-    def test_config_persistence(self):
-        """Test saving and loading config."""
-        cfg = Config()
-        original_theme = cfg.get("theme")
-        
-        # Change value
-        cfg.set("theme", "light")
-        self.assertEqual(cfg.get("theme"), "light")
-        
-        # Reload (simulate app restart)
-        new_cfg = Config()
-        self.assertEqual(new_cfg.get("theme"), "light")
-        
-        # Restore
-        cfg.set("theme", original_theme)
+        self.assertEqual(self.config.APP_NAME, "Android TV Remote")
+        self.assertEqual(self.config.get("theme"), "dark")
+        self.assertTrue(self.config.get("audio_forwarding"))
 
-    def test_controller_initialization(self):
-        """Test logic for controller setup."""
-        controller = AndroidTVController()
+    def test_config_persistence(self):
+        self.config.set("theme", "light")
+        self.assertEqual(Config().get("theme"), "light")
+
+    async def test_controller_initialization(self):
+        with patch("android_tv_controller.cfg", self.config):
+            controller = AndroidTVController()
         self.assertFalse(controller.is_connected)
         self.assertIsNone(controller.ip_address)
-        
-        # Check if keys are generated
-        config = controller.get_config()
-        self.assertTrue(os.path.exists(config.client_cert_path))
-        self.assertTrue(os.path.exists(config.client_key_path))
+        cert = self.config.KEYS_DIR / "cert.pem"
+        key = self.config.KEYS_DIR / "key.pem"
+        self.assertEqual(Path(controller.cert_path), cert)
+        self.assertEqual(Path(controller.key_path), key)
+        self.assertFalse(cert.exists())
+        self.assertFalse(key.exists())
+        with patch.object(controller, "_check_port", new=AsyncMock(return_value=False)):
+            self.assertTrue(await controller.connect("192.0.2.1", wait_for_ready=False))
+        self.assertTrue(cert.is_file())
+        self.assertTrue(key.is_file())
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     unittest.main()
