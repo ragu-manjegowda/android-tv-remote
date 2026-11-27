@@ -1,5 +1,6 @@
 # Android TV Remote for Desktop
 
+Android TV Remote is a Qt desktop remote for **Arch Linux**.
 I maintain this project independently of [Rex Ackermann’s original Android TV Remote](https://github.com/rexackermann/android-tv-remote).
 I rewrote most of the desktop app for two things I wanted: a trackpad that can
 point, click, and scroll on NVIDIA Shield TV without ADB, and a Solarized
@@ -26,8 +27,7 @@ interface that matches my Linux desktop in both light and dark mode.
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)
 ![Python: 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg?style=flat-square)
-![Platform: Linux](https://img.shields.io/badge/Platform-Linux-green.svg?style=flat-square)
-![Platform: Windows](https://img.shields.io/badge/Platform-Windows-blueviolet.svg?style=flat-square)
+[![Platform: Arch Linux](https://img.shields.io/badge/Platform-Arch_Linux-1793D1.svg?style=flat-square)](https://aur.archlinux.org/packages/android-tv-remote-git)
 
 </div>
 
@@ -54,58 +54,34 @@ Each preview combines the same screen in **Solarized Dark** (left) and
 
 ---
 
-## 📥 Installation
+## Installation
 
-### 🐧 Linux (System-Wide)
+Install [`android-tv-remote-git`](https://aur.archlinux.org/packages/android-tv-remote-git)
+from the Arch User Repository (AUR). With `paru`:
 
-Arch Linux is the primary desktop target. The same installer also works on
-other Linux distributions.
+```sh
+paru -S android-tv-remote-git
+android-tv-remote
+```
 
-1.  **Install System Dependencies**:
-    *   **Arch**: `sudo pacman -S --needed python` and `paru -S qt-solarized` (AUR)
-    *   **Fedora**: `sudo dnf install python3-devel`
-    *   **Ubuntu/Debian**: `sudo apt install python3-dev python3-venv`
+You can also launch **Android TV Remote** from your application menu. The
+[`PKGBUILD`][pkgbuild] builds from GitHub’s `main` branch. Use
+`paru -Syu --devel` to pick up new commits even when the recipe hasn’t changed.
 
-2.  **Run the Installer**:
-    ```bash
-    git clone https://github.com/ragu-manjegowda/android-tv-remote.git
-    cd android-tv-remote
-    sudo ./scripts/install.sh
-    ```
+**Optional dependencies:** Install `qt-solarized` to use the system Solarized
+stylesheets; the app includes both variants if you don’t. Install `android-tools`
+only if you select the ADB mouse backend. Neither is required for the Shield trackpad.
 
-3.  **Launch**:
-    Open your app menu and search for **Android TV Remote** or run `android-tv-remote` in terminal.
+**Uninstall:** `sudo pacman -R android-tv-remote-git` removes all files shipped
+by the package, including the launcher and bundled themes. It leaves your settings
+and pairing keys in `~/.config/android-tv-remote/`; remove that directory yourself
+only if you want to forget your paired TVs.
 
----
+**Other Linux distributions:** Arch Linux is the supported target. Use the
+[AUR recipe][pkgbuild] as a reference for dependencies, build steps, and file
+locations. You’ll need to build, install, and maintain the app on your distribution.
 
-### 🪟 Windows
-
-Run the experience natively on Windows 10/11.
-
-1.  **Prerequisites (One-Line Setup)**:
-    Open PowerShell as Administrator and run:
-    ```powershell
-    winget install Python.Python.3.11 Git.Git
-    ```
-    *(Restart your terminal after installation to update your PATH).*
-
-2.  **Install & Run**:
-    Open PowerShell or Command Prompt:
-
-    ```powershell
-    # Clone the repository
-    git clone https://github.com/ragu-manjegowda/android-tv-remote.git
-    cd android-tv-remote
-
-    # Install the package and its dependencies in an isolated environment
-    py -3.11 -m venv build\venv
-    .\build\venv\Scripts\python.exe -m pip install .
-
-    # Run the application
-    .\build\venv\Scripts\python.exe -m android_tv_remote
-    ```
-
-> **Pro Tip**: point a shortcut at the virtual environment's `pythonw.exe` with the argument `-m android_tv_remote` to run without a console window.
+[pkgbuild]: https://aur.archlinux.org/cgit/aur.git/tree/PKGBUILD?h=android-tv-remote-git
 
 ---
 
@@ -138,8 +114,7 @@ to exercise X11 pointer capture. Automated tests do not need a TV.
 
 The exports keep the environment and bytecode under `build/` for this shell.
 Declare dependency ranges in `pyproject.toml`. Commit the generated `uv.lock`
-so development and CI use the same resolved versions. To install with pip
-instead, run `python -m pip install .` from the project root. Normal app settings and
+so development and CI use the same resolved versions. Normal app settings and
 pairing keys remain in `~/.config/android-tv-remote/`, outside the build tree.
 
 ---
@@ -151,7 +126,9 @@ in `/usr/share/qt-solarized/`. If it isn't installed, the app uses the
 matching Solarized stylesheet bundled with the remote. No terminal config is needed.
 The desktop palette selects the variant at startup (GTK 3 by default on Linux).
 To override it, launch with `QT_SOLARIZED_THEME=light android-tv-remote` or
-set the value to `dark`. Sections and cards use distinct background tones;
+set the value to `dark`. To use your own copies of the stylesheets, set
+`QT_SOLARIZED_DIR` to the directory containing `solarized-dark.qss` and
+`solarized-light.qss`. Sections and cards use distinct background tones;
 on composited Linux desktops the gaps between them remain transparent.
 
 The app creates `~/.config/android-tv-remote/config.json` on first launch.
