@@ -1,5 +1,5 @@
+import json
 import unittest
-from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, patch
@@ -17,19 +17,61 @@ class TestTVRemote(unittest.IsolatedAsyncioTestCase):
                 CONFIG_DIR=directory,
                 CONFIG_FILE=directory / "config.json",
                 KEYS_DIR=directory / "keys",
-                DEFAULT_CONFIG=deepcopy(Config.DEFAULT_CONFIG),
             )
         )
         self.config = Config()
 
     def test_config_defaults(self):
         self.assertEqual(self.config.APP_NAME, "Android TV Remote")
-        self.assertEqual(self.config.get("theme"), "dark")
-        self.assertTrue(self.config.get("audio_forwarding"))
+        self.assertEqual(
+            json.loads(Config.CONFIG_FILE.read_text()),
+            {
+                "last_connected_device_ip": None,
+                "paired_devices": [],
+                "trackpad_backend": "shield",
+                "adb_path": "adb",
+            },
+        )
 
     def test_config_persistence(self):
-        self.config.set("theme", "light")
-        self.assertEqual(Config().get("theme"), "light")
+        self.config.set("trackpad_backend", "adb")
+        self.assertEqual(Config().get("trackpad_backend"), "adb")
+
+    def test_migration_preserves_active_settings_and_pairing_keys(self):
+        active = {
+            "paired_devices": ["192.0.2.1"],
+            "last_connected_device_ip": "192.0.2.1",
+            "trackpad_backend": "adb",
+            "adb_path": "/opt/platform-tools/adb",
+        }
+        old = dict(
+            active,
+            theme="dark",
+            screen_mirroring={},
+            input={},
+            audio_forwarding=True,
+            scrcpy_path="scrcpy",
+        )
+        Config.CONFIG_FILE.write_text(json.dumps(old))
+        cert = Config.KEYS_DIR / "cert.pem"
+        cert.write_bytes(b"existing certificate")
+        self.assertEqual(Config().settings, active)
+        self.assertEqual(json.loads(Config.CONFIG_FILE.read_text()), active)
+        self.assertEqual(cert.read_bytes(), b"existing certificate")
+        with patch.object(Config, "save_config") as save:
+            Config()
+            save.assert_not_called()
+
+    def test_missing_settings_are_filled_without_sharing_defaults(self):
+        Config.CONFIG_FILE.write_text('{"paired_devices": []}')
+        migrated = Config()
+        self.assertEqual(
+            json.loads(Config.CONFIG_FILE.read_text()), Config.DEFAULT_CONFIG
+        )
+        migrated.get("paired_devices").append("192.0.2.2")
+        self.assertEqual(Config.DEFAULT_CONFIG["paired_devices"], [])
+        with self.assertRaises(KeyError):
+            migrated.set("theme", "light")
 
     async def test_controller_initialization(self):
         with patch("android_tv_remote.core.controller.cfg", self.config):

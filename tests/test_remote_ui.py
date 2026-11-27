@@ -2,6 +2,8 @@ import asyncio
 import os
 import sys
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, Mock, call, patch
 
 from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, Qt, pyqtSignal
@@ -10,7 +12,16 @@ from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QMessageBox, QPushButton
 
 from android_tv_remote.ui.app import AndroidTVRemoteApp
-from android_tv_remote.ui.surfaces import DeviceDelegate, Surface, create_application
+from android_tv_remote.ui.surfaces import (
+    DeviceDelegate,
+    Surface,
+    create_application,
+)
+from android_tv_remote.ui.theme import (
+    solarized_stylesheet,
+    solarized_variant,
+    surface_palette,
+)
 
 
 class FakeMouse(QObject):
@@ -150,6 +161,55 @@ class TestRemoteInput(RemoteUiCase):
 
 
 class TestRemoteLayout(RemoteUiCase):
+    def test_installed_solarized_stylesheet_drives_custom_surfaces(self):
+        with TemporaryDirectory() as directory, patch.dict(
+            os.environ, QT_SOLARIZED_DIR=directory
+        ):
+            stylesheet = (
+                "QLineEdit { background-color: #142536; alternate-background-color: #253647;"
+                " color: #eeccaa; selection-background-color: #008877; }"
+            )
+            Path(directory, "solarized-dark.qss").write_text(
+                stylesheet, encoding="utf-8"
+            )
+            base = solarized_stylesheet("dark")
+        self.assertEqual(base, stylesheet)
+        palette = surface_palette(base, "dark")
+        for role, expected in (
+            (QPalette.ColorRole.Window, "#142536"),
+            (QPalette.ColorRole.Button, "#253647"),
+            (QPalette.ColorRole.WindowText, "#eeccaa"),
+            (QPalette.ColorRole.Highlight, "#008877"),
+        ):
+            self.assertEqual(palette.color(role).name(), expected)
+
+    def test_bundled_solarized_without_the_arch_package(self):
+        with TemporaryDirectory() as directory, patch.dict(
+            os.environ, QT_SOLARIZED_DIR=directory
+        ):
+            for variant, card, section in (
+                ("dark", "#002b36", "#073642"),
+                ("light", "#fdf6e3", "#eee8d5"),
+            ):
+                with self.subTest(variant=variant):
+                    palette = surface_palette(solarized_stylesheet(variant), variant)
+                    self.assertEqual(
+                        palette.color(QPalette.ColorRole.Window).name(), card
+                    )
+                    self.assertEqual(
+                        palette.color(QPalette.ColorRole.Button).name(), section
+                    )
+
+    def test_solarized_variant_respects_launcher_and_environment(self):
+        app = Mock()
+        with patch.dict(os.environ, QT_SOLARIZED_THEME="light"):
+            app.styleSheet.return_value = ""
+            self.assertEqual(solarized_variant(app), "light")
+            app.styleSheet.return_value = (
+                "file:///usr/share/qt-solarized/solarized-dark.qss"
+            )
+            self.assertEqual(solarized_variant(app), "dark")
+
     def test_navigation_columns_scroll_together(self):
         self.window.resize(self.window.minimumSize())
         self.app.processEvents()

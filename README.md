@@ -6,7 +6,7 @@ point, click, and scroll on NVIDIA Shield TV without ADB, and a Solarized
 interface that matches my Linux desktop in both light and dark mode.
 
 <div align="center">
-  <img src="assets/preview_remote.png" alt="Remote tab with D-pad and trackpad cards side by side" width="620" />
+  <img src="assets/preview_remote.png" alt="D-pad and trackpad in Solarized Dark on the left and Solarized Light on the right" width="620" />
 </div>
 
 <div align="center">
@@ -35,10 +35,13 @@ interface that matches my Linux desktop in both light and dark mode.
 
 ## 📸 Gallery
 
+Each preview combines the same screen in **Solarized Dark** (left) and
+**Solarized Light** (right) along a diagonal.
+
 <div align="center">
-  <img src="assets/preview_devices.png" alt="Devices" width="260" />
-  <img src="assets/preview_remote.png" alt="Remote" width="260" />
-  <img src="assets/preview_settings.png" alt="Settings" width="260" />
+  <img src="assets/preview_devices.png" alt="Devices: discovered TVs in dark and light themes" width="260" />
+  <img src="assets/preview_remote.png" alt="Remote: navigation and playback controls in dark and light themes" width="260" />
+  <img src="assets/preview_settings.png" alt="Settings: connection and pairing controls in dark and light themes" width="260" />
 </div>
 
 ## ✨ Features
@@ -55,12 +58,13 @@ interface that matches my Linux desktop in both light and dark mode.
 
 ### 🐧 Linux (System-Wide)
 
-The recommended way for Fedora, Ubuntu, Arch, and other Linux distros.
+Arch Linux is the primary desktop target. The same installer also works on
+other Linux distributions.
 
 1.  **Install System Dependencies**:
+    *   **Arch**: `sudo pacman -S --needed python` and `paru -S qt-solarized` (AUR)
     *   **Fedora**: `sudo dnf install python3-devel`
     *   **Ubuntu/Debian**: `sudo apt install python3-dev python3-venv`
-    *   **Arch**: `sudo pacman -S python`
 
 2.  **Run the Installer**:
     ```bash
@@ -128,7 +132,7 @@ to exercise X11 pointer capture. Automated tests do not need a TV.
 | `src/android_tv_remote/backends/` | Shield and optional ADB mouse transports |
 | `src/android_tv_remote/ui/` | Qt application, Solarized surfaces, and trackpad widget |
 | `tests/` | Automated controller, protocol, and desktop UI suites |
-| `tools/` | Manual TV exerciser and legacy helpers; not installed with the app |
+| `tools/` | Manual TV exerciser; not installed with the app |
 | `scripts/`, `packaging/linux/` | System installer and desktop entry |
 | `build/` | Local environment, bytecode, type-checker cache, and distributions |
 
@@ -142,13 +146,18 @@ pairing keys remain in `~/.config/android-tv-remote/`, outside the build tree.
 
 ## 🎮 Usage Guide
 
-On Linux, the app uses the GTK 3 palette by default when Qt's GTK platform theme
-plugin is available. Set `QT_QPA_PLATFORMTHEME` before launching to override it.
-With Python 3.11 or later, it also uses colors from the matching
-`alacritty/themes/solarized_dark.toml` or `solarized_light.toml` in your config
-directory when present. Sections use the adjacent Solarized base tone, while
-cards use the primary background. On composited Linux desktops, the space
-between sections shows your desktop; the controls themselves remain opaque.
+The app loads the dark or light stylesheet from Arch's `qt-solarized` package
+in `/usr/share/qt-solarized/`. If it isn't installed, the app uses the
+matching Solarized stylesheet bundled with the remote. No terminal config is needed.
+The desktop palette selects the variant at startup (GTK 3 by default on Linux).
+To override it, launch with `QT_SOLARIZED_THEME=light android-tv-remote` or
+set the value to `dark`. Sections and cards use distinct background tones;
+on composited Linux desktops the gaps between them remain transparent.
+
+The app creates `~/.config/android-tv-remote/config.json` on first launch.
+It stores only the last connected IP, paired TVs, trackpad backend, and ADB
+executable path. On startup, older files are migrated without resetting your
+pairings or changing the credentials in the adjacent `keys/` directory.
 
 **Devices** shows discovered TVs and supports connecting by IP. Activate a TV
 card to connect, or select it to re-pair. **Remote** groups Navigation, Power

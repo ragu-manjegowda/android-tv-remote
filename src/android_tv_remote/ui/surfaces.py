@@ -1,9 +1,8 @@
 import os
 import sys
-from pathlib import Path
 
 from PyQt6.QtCore import QRect, QSize, Qt
-from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPalette, QPen
+from PyQt6.QtGui import QFont, QFontMetrics, QPainter, QPalette, QPen
 from PyQt6.QtWidgets import (
     QApplication,
     QBoxLayout,
@@ -17,6 +16,12 @@ from PyQt6.QtWidgets import (
     QStyledItemDelegate,
     QVBoxLayout,
     QWidget,
+)
+
+from android_tv_remote.ui.theme import (
+    solarized_stylesheet,
+    solarized_variant,
+    surface_palette,
 )
 
 
@@ -189,69 +194,13 @@ def create_application():
     if sys.platform.startswith("linux"):
         os.environ.setdefault("QT_QPA_PLATFORMTHEME", "gtk3")
     app = QApplication(sys.argv)
-    roles = QPalette.ColorRole
-    palette = app.palette()
-    dark = palette.color(roles.Window).lightness() < 128
-    card, section, ink, muted, edge, accent, danger = (
-        (
-            "#002b36",
-            "#073642",
-            "#eee8d5",
-            "#93a1a1",
-            "#586e75",
-            "#859900",
-            "#ef897a",
-        )
-        if dark
-        else (
-            "#fdf6e3",
-            "#eee8d5",
-            "#073642",
-            "#526970",
-            "#839496",
-            "#186aa5",
-            "#a22c24",
-        )
-    )
-    if sys.version_info >= (3, 11):
-        import tomllib
-
-        config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-        variant = "dark" if dark else "light"
-        try:
-            with (config / "alacritty" / "themes" / f"solarized_{variant}.toml").open(
-                "rb"
-            ) as theme:
-                colors = tomllib.load(theme)["colors"]
-            custom = (
-                colors["primary"]["background"],
-                colors["normal"]["black" if dark else "white"],
-                colors["normal"]["white" if dark else "black"],
-                colors["bright"]["cyan" if dark else "green"],
-                colors["bright"]["green" if dark else "blue"],
-            )
-            if all(
-                isinstance(value, str) and QColor(value).isValid() for value in custom
-            ):
-                card, section, ink, muted, edge = custom
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
-    for role, color in (
-        (roles.Window, card),
-        (roles.Base, card),
-        (roles.Button, section),
-        (roles.Text, ink),
-        (roles.WindowText, ink),
-        (roles.ButtonText, ink),
-        (roles.PlaceholderText, muted),
-        (roles.Mid, edge),
-        (roles.Highlight, accent),
-        (roles.HighlightedText, card if dark else "#ffffff"),
-    ):
-        palette.setColor(role, QColor(color))
-    app.setPalette(palette)
+    variant = solarized_variant(app)
+    base = solarized_stylesheet(variant)
+    app.setPalette(surface_palette(base, variant))
+    danger = "#ef897a" if variant == "dark" else "#a22c24"
     app.setStyleSheet(
-        """
+        base
+        + """
         QMainWindow#remoteWindow, QTabWidget::pane, QStackedWidget, QScrollArea, QListWidget {
             background: transparent; border: none;
         }
