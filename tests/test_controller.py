@@ -1,8 +1,12 @@
+import asyncio
 import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
+
+from androidtvremote2 import AndroidTVRemote
+from androidtvremote2.remotemessage_pb2 import RemoteMessage
 
 from android_tv_remote.core.config import Config
 from android_tv_remote.core.controller import AndroidTVController
@@ -88,6 +92,62 @@ class TestTVRemote(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(await controller.connect("192.0.2.1", wait_for_ready=False))
         self.assertTrue(cert.is_file())
         self.assertTrue(key.is_file())
+
+    async def test_text_is_inserted_once_into_current_tv_field(self):
+        loop = asyncio.get_running_loop()
+        controller = AndroidTVController()
+        client = AndroidTVRemote("test", "", "", "192.0.2.1")
+        self.addCleanup(client.disconnect)
+        transport = Mock(spec=asyncio.Transport)
+        transport.is_closing.return_value = False
+
+        def receive(message):
+            payload = message.SerializeToString()
+            self.assertLess(len(payload), 128)
+            protocol.data_received(bytes([len(payload)]) + payload)
+
+        async def connect(factory, *args, **kwargs):
+            nonlocal protocol
+            protocol = factory()
+            protocol.connection_made(transport)
+            message = RemoteMessage()
+            message.remote_start.started = True
+            receive(message)
+            return transport, protocol
+
+        protocol = None
+        with (
+            patch.object(client, "_create_ssl_context", new=AsyncMock()),
+            patch.object(loop, "create_connection", connect),
+        ):
+            await client.async_connect()
+        controller.client = client
+        controller.is_connected = True
+        for field, text in ((21, "h"), (21, "i"), (22, "São 東京?")):
+            message = RemoteMessage()
+            message.remote_ime_key_inject.app_info.counter = 7
+            message.remote_ime_key_inject.text_field_status.counter_field = field
+            receive(message)
+            transport.write.reset_mock()
+            controller.send_text(text)
+            frame = b"".join(args[0] for args, kwargs in transport.write.call_args_list)
+            self.assertTrue(frame)
+            self.assertEqual(frame[0], len(frame) - 1)
+            batch = RemoteMessage.FromString(frame[1:]).remote_ime_batch_edit
+            self.assertEqual((batch.ime_counter, batch.field_counter), (7, field))
+            self.assertEqual(len(batch.edit_info), 1)
+            edit = batch.edit_info[0]
+            self.assertTrue(edit.insert)
+            self.assertEqual(edit.text_field_status.value, text)
+            self.assertEqual(edit.text_field_status.start, edit.text_field_status.end)
+
+    def test_empty_and_disconnected_input_does_not_send(self):
+        controller = AndroidTVController()
+        controller.client = Mock(spec=AndroidTVRemote)
+        controller.send_text("do not send")
+        controller.is_connected = True
+        controller.send_text("")
+        controller.client.send_text.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ authors = [
 ]
 description = "An Android TV desktop remote with D-pad navigation and a trackpad for the TV cursor."
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 classifiers = [
@@ -19,7 +19,7 @@ classifiers = [
 ]
 dependencies = [
     "PyQt6>=6.6.0",
-    "androidtvremote2>=0.0.10",
+    "androidtvremote2>=0.3.3",
     "zeroconf>=0.131.0",
     "cryptography>=42.0.0",
     "aiofiles>=23.2.1",

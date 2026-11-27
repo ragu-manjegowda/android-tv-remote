@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  UV_MANAGED_PYTHON: 'true'
+  UV_MANAGED_PYTHON: "true"
   UV_PROJECT_ENVIRONMENT: build/venv
 
 jobs:
@@ -66,9 +66,18 @@ jobs:
       fail-fast: false
       matrix:
         suite:
-          - { name: D-pad and trackpad input, target: tests.test_remote_ui.TestRemoteInput }
-          - { name: Layout and appearance, target: tests.test_remote_ui.TestRemoteLayout }
-          - { name: Devices and pairing, target: tests.test_remote_ui.TestDevicesAndPairing }
+          - {
+              name: Remote input and shortcuts,
+              target: tests.test_remote_ui.TestRemoteInput,
+            }
+          - {
+              name: Layout and appearance,
+              target: tests.test_remote_ui.TestRemoteLayout,
+            }
+          - {
+              name: Devices and pairing,
+              target: tests.test_remote_ui.TestDevicesAndPairing,
+            }
     steps:
       - *bootstrap
       - *checkout

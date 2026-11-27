@@ -7,7 +7,13 @@ from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, Mock, call, patch
 
 from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, Qt, pyqtSignal
-from PyQt6.QtGui import QMouseEvent, QPalette, QWheelEvent
+from PyQt6.QtGui import (
+    QInputMethodEvent,
+    QKeyEvent,
+    QMouseEvent,
+    QPalette,
+    QWheelEvent,
+)
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QMessageBox, QPushButton
 
@@ -93,6 +99,227 @@ class RemoteUiCase(unittest.TestCase):
 
 
 class TestRemoteInput(RemoteUiCase):
+    def focus_remote(self):
+        self.window.activateWindow()
+        self.window.remote_scroll.setFocus()
+        self.app.processEvents()
+
+    def press(self, key, modifiers=Qt.KeyboardModifier.NoModifier):
+        QTest.keyClick(self.window.focusWidget(), key, modifiers)
+
+    def repeat(self, key, modifiers=Qt.KeyboardModifier.NoModifier):
+        event = QKeyEvent(QEvent.Type.KeyPress, key, modifiers, "", True, 1)
+        QApplication.sendEvent(self.window.focusWidget(), event)
+
+    def test_navigation_volume_and_unmapped_keys(self):
+        self.focus_remote()
+        self.controller.send_text = Mock()
+        self.window.findChild(QPushButton, "btn_center").setFocus()
+        keys = Qt.Key
+        for key in (
+            keys.Key_H,
+            keys.Key_J,
+            keys.Key_K,
+            keys.Key_L,
+            keys.Key_Left,
+            keys.Key_Return,
+        ):
+            self.press(key)
+        control = Qt.KeyboardModifier.ControlModifier
+        for key in (keys.Key_H, keys.Key_J, keys.Key_K, keys.Key_L, keys.Key_M):
+            self.press(key, control)
+        self.repeat(keys.Key_M, control)
+        self.press(keys.Key_X)
+        self.assertEqual(
+            self.controller.send_key.call_args_list,
+            [
+                call("DPAD_LEFT"),
+                call("DPAD_DOWN"),
+                call("DPAD_UP"),
+                call("DPAD_RIGHT"),
+                call("DPAD_LEFT"),
+                call("DPAD_CENTER"),
+                call("VOLUME_DOWN"),
+                call("VOLUME_UP"),
+                call("VOLUME_MUTE"),
+            ],
+        )
+        self.controller.send_text.assert_not_called()
+        self.mouse.report.assert_not_called()
+
+    def test_pointer_aliases_steps_repeat_click_and_exit(self):
+        self.focus_remote()
+        keys = Qt.Key
+        shift = Qt.KeyboardModifier.ShiftModifier
+        for key, modifiers in (
+            (keys.Key_M, shift),
+            (keys.Key_F2, Qt.KeyboardModifier.NoModifier),
+        ):
+            with self.subTest(key=key):
+                self.mouse.report.reset_mock()
+                self.press(key, modifiers)
+                self.assertTrue(self.pad.pointer_active)
+                self.assertFalse(self.pad.captured)
+                self.assertEqual(self.window.input_mode.text(), "Pointer mode")
+                for direction in (
+                    keys.Key_H,
+                    keys.Key_J,
+                    keys.Key_K,
+                    keys.Key_L,
+                ):
+                    self.press(direction)
+                    self.repeat(direction, shift)
+                self.press(keys.Key_Space)
+                self.repeat(keys.Key_Space)
+                self.press(keys.Key_Left)
+                self.press(keys.Key_Escape)
+                self.repeat(keys.Key_Escape)
+                self.assertFalse(self.pad.pointer_active)
+                self.assertEqual(self.window.input_mode.text(), "D-pad mode")
+                self.assertEqual(
+                    self.mouse.report.call_args_list,
+                    [
+                        call(0, -12, 0, 0),
+                        call(0, -48, 0, 0),
+                        call(0, 0, 12, 0),
+                        call(0, 0, 48, 0),
+                        call(0, 0, -12, 0),
+                        call(0, 0, -48, 0),
+                        call(0, 12, 0, 0),
+                        call(0, 48, 0, 0),
+                        call(1, 0, 0, 0),
+                        call(0, 0, 0, 0),
+                    ],
+                )
+                self.controller.send_key.assert_called_once_with("DPAD_LEFT")
+                self.controller.send_key.reset_mock()
+        self.press(keys.Key_Escape)
+        self.controller.send_key.assert_called_once_with("BACK")
+
+    def test_shortcuts_help_aliases_and_scroll(self):
+        self.window.resize(self.window.minimumSize())
+        self.focus_remote()
+        help_body = self.window.shortcuts_body
+        self.assertFalse(help_body.isVisible())
+        self.press(Qt.Key.Key_F1)
+        self.app.processEvents()
+        self.assertTrue(help_body.isVisible())
+        scroll = self.window.remote_scroll
+        toggle = self.window.shortcuts_toggle
+        self.assertTrue(
+            scroll.viewport()
+            .rect()
+            .contains(toggle.mapTo(scroll.viewport(), toggle.rect().center()))
+        )
+        event = QKeyEvent(
+            QEvent.Type.KeyPress,
+            Qt.Key.Key_Slash,
+            Qt.KeyboardModifier.ShiftModifier,
+            "?",
+        )
+        QApplication.sendEvent(toggle, event)
+        self.assertFalse(help_body.isVisible())
+        self.press(Qt.Key.Key_Question)
+        self.assertTrue(help_body.isVisible())
+        toggle.click()
+        self.assertFalse(help_body.isVisible())
+        self.controller.send_key.assert_not_called()
+
+    def test_literal_text_paste_preedit_and_tv_editing(self):
+        self.focus_remote()
+        self.controller.send_text = Mock()
+        keys = Qt.Key
+        self.press(keys.Key_I)
+        editor = self.window.txt_input
+        self.assertTrue(editor.hasFocus())
+        self.assertEqual(self.window.input_mode.text(), "Typing mode")
+        QTest.keyClicks(editor, "hello? hjkl M!")
+        self.assertEqual(
+            self.controller.send_text.call_args_list,
+            [call(char) for char in "hello? hjkl M!"],
+        )
+        self.controller.send_text.reset_mock()
+        translated = QKeyEvent(
+            QEvent.Type.KeyPress,
+            keys.Key_Z,
+            Qt.KeyboardModifier.NoModifier,
+            "y",
+        )
+        QApplication.sendEvent(editor, translated)
+        self.controller.send_text.assert_called_once_with("y")
+        self.controller.send_text.reset_mock()
+        QApplication.clipboard().setText("São Paulo 東京 🐈")
+        self.press(keys.Key_V, Qt.KeyboardModifier.ControlModifier)
+        QApplication.sendEvent(editor, QInputMethodEvent("e", []))
+        self.controller.send_text.assert_called_once_with("São Paulo 東京 🐈")
+        commit = QInputMethodEvent()
+        commit.setCommitString("é")
+        QApplication.sendEvent(editor, commit)
+        self.assertEqual(
+            self.controller.send_text.call_args_list,
+            [call("São Paulo 東京 🐈"), call("é")],
+        )
+        for key in (
+            keys.Key_Backspace,
+            keys.Key_Delete,
+            keys.Key_Left,
+            keys.Key_Right,
+            keys.Key_Return,
+        ):
+            self.press(key)
+        for key in (keys.Key_H, keys.Key_J, keys.Key_M):
+            self.press(key, Qt.KeyboardModifier.ControlModifier)
+        self.press(keys.Key_Escape)
+        self.assertFalse(editor.hasFocus())
+        self.assertFalse(self.window.shortcuts_body.isVisible())
+        self.assertFalse(self.pad.pointer_active)
+        self.assertEqual(
+            self.controller.send_key.call_args_list,
+            [
+                call("DEL"),
+                call("FORWARD_DEL"),
+                call("DPAD_LEFT"),
+                call("DPAD_RIGHT"),
+                call("DPAD_CENTER"),
+            ],
+        )
+
+    def test_shortcuts_are_scoped_to_remote_and_not_pairing(self):
+        self.focus_remote()
+        keys = Qt.Key
+        self.press(keys.Key_F2)
+        self.window.tabs.setCurrentWidget(self.window.settings_tab)
+        self.assertFalse(self.pad.pointer_active)
+        for tab in (self.window.settings_tab, self.window.devices_tab):
+            self.window.tabs.setCurrentWidget(tab)
+            self.window.tabs.tabBar().setFocus()
+            self.press(keys.Key_H)
+            self.press(keys.Key_F1)
+        self.window.tabs.setCurrentWidget(self.window.remote_scroll)
+        self.mouse.pinRequested.emit()
+        QTest.keyClicks(self.window.trackpad_pin, "hjkM?")
+        self.press(keys.Key_F2)
+        self.assertEqual(self.window.trackpad_pin.text(), "hjkM?")
+        self.window.handle_disconnected()
+        self.focus_remote()
+        self.press(keys.Key_F2)
+        self.press(keys.Key_J, Qt.KeyboardModifier.ControlModifier)
+        self.assertFalse(self.pad.pointer_active)
+        self.assertFalse(self.window.shortcuts_body.isVisible())
+        self.controller.send_key.assert_not_called()
+        self.mouse.report.assert_not_called()
+
+    def test_pointer_failure_returns_keys_to_dpad(self):
+        self.focus_remote()
+        self.press(Qt.Key.Key_F2)
+        self.mouse.failed.emit("Disconnected")
+        self.press(Qt.Key.Key_M, Qt.KeyboardModifier.ShiftModifier)
+        self.assertFalse(self.pad.pointer_active)
+        self.assertEqual(self.window.input_mode.text(), "D-pad mode")
+        self.press(Qt.Key.Key_H)
+        self.controller.send_key.assert_called_once_with("DPAD_LEFT")
+        self.mouse.report.assert_not_called()
+
     def test_capture_motion_click_scroll_and_escape(self):
         if not self.pad.can_capture:
             self.skipTest("Run under X11 or Xvfb to test pointer capture")
@@ -163,8 +390,9 @@ class TestRemoteInput(RemoteUiCase):
 
 class TestRemoteLayout(RemoteUiCase):
     def test_installed_solarized_stylesheet_drives_custom_surfaces(self):
-        with TemporaryDirectory() as directory, patch.dict(
-            os.environ, QT_SOLARIZED_DIR=directory
+        with (
+            TemporaryDirectory() as directory,
+            patch.dict(os.environ, QT_SOLARIZED_DIR=directory),
         ):
             stylesheet = (
                 "QLineEdit { background-color: #142536; alternate-background-color: #253647;"
@@ -185,8 +413,9 @@ class TestRemoteLayout(RemoteUiCase):
             self.assertEqual(palette.color(role).name(), expected)
 
     def test_bundled_solarized_without_the_arch_package(self):
-        with TemporaryDirectory() as directory, patch.dict(
-            os.environ, QT_SOLARIZED_DIR=directory
+        with (
+            TemporaryDirectory() as directory,
+            patch.dict(os.environ, QT_SOLARIZED_DIR=directory),
         ):
             for variant, card, section in (
                 ("dark", "#002b36", "#073642"),

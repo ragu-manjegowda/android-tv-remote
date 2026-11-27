@@ -20,14 +20,20 @@ from PyQt6.QtWidgets import (
     QGridLayout,
     QSizePolicy,
 )
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QSize
-from PyQt6.QtGui import QKeyEvent, QCursor
+from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal, QSize
+from PyQt6.QtGui import QCursor
 
 from android_tv_remote.backends.adb_mouse import AdbMouse
 from android_tv_remote.backends.shield_mouse import ShieldMouse
 from android_tv_remote.core.config import cfg
 from android_tv_remote.core.controller import AndroidTVController
 from android_tv_remote.core.discovery import DeviceDiscovery
+from android_tv_remote.ui.keyboard import (
+    DIRECTIONS,
+    SHORTCUT_ROWS,
+    TVKeyboard,
+    shortcut_action,
+)
 from android_tv_remote.ui.surfaces import (
     DeviceDelegate,
     DeviceList,
@@ -113,10 +119,6 @@ class AndroidTVRemoteApp(QMainWindow):
         self.device_found_sig.connect(self._add_device_sub)
         self.device_lost_sig.connect(self._remove_device_sub)
 
-        # Keyboard State
-        self._last_text = ""
-        self._ignore_sync = False
-
         # UI Setup
         self.central_widget = QWidget()
         self.setCentralWidget(self.central_widget)
@@ -124,6 +126,16 @@ class AndroidTVRemoteApp(QMainWindow):
 
         self.setup_ui()
         self.setup_callbacks()
+        for widget in (
+            self,
+            self.tabs,
+            self.tabs.tabBar(),
+            self.remote_scroll,
+            *self.remote_scroll.findChildren(QWidget),
+        ):
+            widget.installEventFilter(self)
+        QApplication.instance().focusChanged.connect(self._sync_input_mode)
+        self.trackpad.pointerModeChanged.connect(self._sync_input_mode)
 
         # Start Discovery
         self.discovery.start_discovery()
@@ -193,7 +205,8 @@ class AndroidTVRemoteApp(QMainWindow):
     def _build_remote_tab(self):
         self.remote_scroll = ScrollPage()
         self.remote_tab = self.remote_scroll.content
-        navigation = Surface("Navigation")
+        self.input_mode = label("D-pad mode", "state")
+        navigation = Surface("Navigation", action=self.input_mode)
         self.dpad_card = self._build_dpad_card()
         self.trackpad_card = self._build_trackpad_card()
         navigation.body.addWidget(
@@ -247,14 +260,60 @@ class AndroidTVRemoteApp(QMainWindow):
         )
         controls.addWidget(self.playback_section)
         keyboard = Surface("Keyboard input")
-        self.txt_input = QLineEdit()
-        self.txt_input.setAccessibleName("Keyboard input")
-        self.txt_input.setPlaceholderText("Type text for the TV…")
-        self.txt_input.textChanged.connect(self.on_realtime_text)
+        self.txt_input = TVKeyboard()
+        self.txt_input.textCommitted.connect(
+            lambda text: self.tv_controller.send_text(text)
+        )
+        self.txt_input.tvKey.connect(lambda key: self.tv_controller.send_key(key))
+        self.txt_input.finishedTyping.connect(self.remote_scroll.setFocus)
         keyboard.body.addWidget(self.txt_input)
         controls.addWidget(keyboard)
+        controls.addWidget(self._build_shortcuts_card())
         controls.addStretch()
         self.tabs.addTab(self.remote_scroll, "Remote")
+
+    def _build_shortcuts_card(self):
+        card = Surface(layer="card")
+        card.setAccessibleName("Shortcuts")
+        self.shortcuts_toggle = QPushButton("Show shortcuts  ·  F1 / ?")
+        self.shortcuts_toggle.setCheckable(True)
+        card.body.addWidget(self.shortcuts_toggle)
+        self.shortcuts_body = QWidget()
+        grid = QGridLayout(self.shortcuts_body)
+        grid.setContentsMargins(0, 0, 0, 0)
+        for row, (bindings, description) in enumerate(SHORTCUT_ROWS):
+            keys = label(" / ".join(bindings), "title")
+            keys.setWordWrap(True)
+            action = label(description)
+            action.setWordWrap(True)
+            grid.addWidget(keys, row, 0)
+            grid.addWidget(action, row, 1)
+        grid.setColumnStretch(0, 2)
+        grid.setColumnStretch(1, 3)
+        card.body.addWidget(self.shortcuts_body)
+        self.shortcuts_body.hide()
+        self.shortcuts_toggle.toggled.connect(self._show_shortcuts)
+        return card
+
+    def _show_shortcuts(self, visible):
+        self.shortcuts_body.setVisible(visible)
+        self.shortcuts_toggle.setText(
+            ("Hide" if visible else "Show") + " shortcuts  ·  F1 / ?"
+        )
+        if visible:
+            self.trackpad.leave_pointer()
+            self.shortcuts_toggle.setFocus()
+            self.remote_scroll.ensureWidgetVisible(self.shortcuts_toggle)
+
+    def _sync_input_mode(self):
+        mode = (
+            "Typing"
+            if self.txt_input.hasFocus()
+            else "Pointer"
+            if self.trackpad.pointer_active
+            else "D-pad"
+        )
+        self.input_mode.setText(f"{mode} mode")
 
     def _key_button(self, text, key, name, long_key=None, repeat=False):
         button = LongPressButton(text) if long_key or repeat else QPushButton(text)
@@ -433,18 +492,6 @@ class AndroidTVRemoteApp(QMainWindow):
         self.tv_controller.on_connect_callback = self.handle_connected
         self.tv_controller.on_disconnect_callback = self.handle_disconnected
         self.tv_controller.on_error_callback = self.handle_error
-        self.tv_controller.on_text_updated_callback = self.handle_tv_text_update
-
-    def handle_tv_text_update(self, text):
-        """Update app input field when TV text changes."""
-        if text == self.txt_input.text():
-            return
-
-        self._ignore_sync = True
-        self.txt_input.setText(text)
-        self._last_text = text
-        self._ignore_sync = False
-        self.update_status("Text synced from TV")
 
     # -- Device Discovery Logic --
     def on_device_found(self, device_info):
@@ -822,102 +869,68 @@ class AndroidTVRemoteApp(QMainWindow):
             self.update_status(f"Pairing failed: {e}")
             self.show_error_message("Pairing Error", str(e))
 
-    # -- Keyboard --
-    def on_realtime_text(self, text):
-        if self._ignore_sync:
-            return
-
-        if text != self._last_text:
-            # We send the full text because our controller now correctly replaces
-            # the TV's buffer using (0 -> current_len) indices.
-            self.tv_controller.send_text(text)
-            self._last_text = text
-
-    def handle_tv_text_update(self, text):
-        """Update app input field when TV text changes."""
-        if text == self.txt_input.text():
-            return
-
-        logger.info(f"Syncing TV text to app: {text}")
-        self._ignore_sync = True
-        self.txt_input.setText(text)
-        self.txt_input.setCursorPosition(len(text))
-        self._last_text = text  # Catch up delta
-        self._ignore_sync = False
-
-    def clear_realtime_input(self):
-        self.txt_input.clear()
-        self._last_text = ""
-
-    def send_text_input(self):
-        # Deprecated by real-time text, but kept for compatibility
-        text = self.txt_input.text()
-        if text:
-            self.tv_controller.send_text(text)
-            self.txt_input.clear()
-
     def update_status(self, msg):
         self.last_status = msg
         self.status_timer.stop()
         self.status_label.setText(msg)
 
-    # -- Keyboard Handling --
-    def keyPressEvent(self, event: QKeyEvent):
+    def eventFilter(self, watched, event):
         if (
-            self.tabs.currentWidget() is not self.remote_scroll
-            or not self.txt_input.isEnabled()
+            event.type() != QEvent.Type.KeyPress
+            or self.tabs.currentWidget() is not self.remote_scroll
             or self.trackpad_pin_row.isVisible()
+            or isinstance(watched, QLineEdit)
+            or isinstance(self.focusWidget(), QLineEdit)
+            or QApplication.activeModalWidget()
+            or QApplication.activePopupWidget()
         ):
-            return super().keyPressEvent(event)
-        key = event.key()
-        modifiers = event.modifiers()
-
-        # 1. Global Navigation / Media Keys
-        key_map = {
-            Qt.Key.Key_Up: "DPAD_UP",
-            Qt.Key.Key_Down: "DPAD_DOWN",
-            Qt.Key.Key_Left: "DPAD_LEFT",
-            Qt.Key.Key_Right: "DPAD_RIGHT",
-            Qt.Key.Key_Return: "DPAD_CENTER",
-            Qt.Key.Key_Enter: "DPAD_CENTER",
-            Qt.Key.Key_Escape: "BACK",
-            Qt.Key.Key_Home: "HOME",
-            Qt.Key.Key_Menu: "SETTINGS",
-            Qt.Key.Key_Backspace: "DEL",
-            Qt.Key.Key_PageUp: "VOLUME_UP",
-            Qt.Key.Key_PageDown: "VOLUME_DOWN",
-            Qt.Key.Key_Pause: "MEDIA_PLAY_PAUSE",
-            Qt.Key.Key_MediaPlay: "MEDIA_PLAY_PAUSE",
-            Qt.Key.Key_MediaStop: "MEDIA_STOP",
-            Qt.Key.Key_MediaPrevious: "MEDIA_PREVIOUS",
-            Qt.Key.Key_MediaNext: "MEDIA_NEXT",
-        }
-
-        # Alt+F4 for Power
-        if key == Qt.Key.Key_F4 and modifiers & Qt.KeyboardModifier.AltModifier:
-            self.tv_controller.send_key("POWER")
-            return
-
-        # Handle global keys
-        if key in key_map:
-            if self.txt_input.hasFocus():
-                # When focused, Return/Enter should always submit
-                if key in [Qt.Key.Key_Return, Qt.Key.Key_Enter]:
-                    self.tv_controller.send_key("DPAD_CENTER")
-                    event.accept()
-                    return
+            return super().eventFilter(watched, event)
+        action = shortcut_action(event)
+        if not action or (action != "help" and not self.txt_input.isEnabled()):
+            return super().eventFilter(watched, event)
+        direction = action.removeprefix("fast-")
+        fast = direction != action
+        if (fast or action == "click") and not self.trackpad.pointer_active:
+            return super().eventFilter(watched, event)
+        if event.isAutoRepeat() and action in (
+            "help",
+            "pointer",
+            "type",
+            "escape",
+            "click",
+            "VOLUME_MUTE",
+            "POWER",
+        ):
+            return True
+        if action == "help":
+            self.shortcuts_toggle.toggle()
+        elif action == "pointer":
+            if self.trackpad.isEnabled():
+                self.trackpad.enter_pointer()
+                self.remote_scroll.ensureWidgetVisible(self.trackpad)
             else:
-                self.tv_controller.send_key(key_map[key])
-                return
-
-        # 2. Direct Text Input (when not focused)
-        if not self.txt_input.hasFocus():
-            char = event.text()
-            if char and char.isprintable():
-                self.tv_controller.send_text(char)
-                return
-
-        super().keyPressEvent(event)
+                self._notice("Pointer unavailable. Check the Trackpad card.")
+        elif action == "type":
+            self.txt_input.setFocus()
+            self.remote_scroll.ensureWidgetVisible(self.txt_input)
+        elif action == "escape":
+            if self.trackpad.pointer_active:
+                self.trackpad.leave_pointer()
+                self.remote_scroll.setFocus()
+            else:
+                self.tv_controller.send_key("BACK")
+        elif action == "click":
+            self.trackpad.click_button(Qt.MouseButton.LeftButton)
+        elif direction in DIRECTIONS:
+            key, horizontal, vertical = DIRECTIONS[direction]
+            if self.trackpad.pointer_active:
+                self.trackpad.move_by_key(horizontal, vertical, fast)
+            else:
+                self.tv_controller.send_key(key)
+        else:
+            self.tv_controller.send_key(action)
+        event.accept()
+        return True
 
     def closeEvent(self, event):
         self._disconnect_trackpad()
