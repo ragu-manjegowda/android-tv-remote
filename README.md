@@ -1,10 +1,10 @@
 # Android TV Remote for Desktop
 
 Android TV Remote is a Qt desktop remote for **Arch Linux**.
-I maintain this project independently of [Rex Ackermann’s original Android TV Remote](https://github.com/rexackermann/android-tv-remote).
-I rewrote most of the desktop app for two things I wanted: a trackpad that can
-point, click, and scroll on NVIDIA Shield TV without ADB, and a Solarized
-interface that matches my Linux desktop in both light and dark mode.
+I independently maintain this **keyboard-driven** rewrite of [Rex Ackermann’s original Android TV Remote](https://github.com/rexackermann/android-tv-remote).
+On the Remote tab, use `h`, `j`, `k`, and `l` to navigate TV menus or press `?` for [shortcut help](#keyboard).
+I also wanted a trackpad that can point, click, and scroll on NVIDIA Shield TV
+without ADB, and a Solarized interface that matches my Linux desktop in both light and dark mode.
 
 <div align="center">
   <img src="assets/preview_remote.png" alt="D-pad and trackpad in Solarized Dark on the left and Solarized Light on the right" width="620" />
@@ -186,9 +186,7 @@ restarting the app. Only that optional backend needs the desktop `adb` tool,
 
 On the **Remote** tab, press **?** or **F1** by default to open the **Shortcuts** card
 below Keyboard input. The Navigation header shows the current mode.
-Home, Menu, Backspace, Page Up/Down, media keys, and Alt+F4 are not remote
-shortcuts. They keep their local behavior, except that Backspace deletes
-text on the TV while typing in **Keyboard input**.
+Menu, media keys, and Alt+F4 keep their local behavior.
 
 | Keys | Action |
 | --- | --- |
@@ -197,10 +195,17 @@ text on the TV while typing in **Keyboard input**.
 | H / J / K / L in pointer mode | Move the TV cursor; hold to repeat, or add Shift for 4× larger steps |
 | Space in pointer mode | Left-click once |
 | Space in D-pad mode | Toggle TV play/pause once per press |
+| Ctrl+B or Page Up in D-pad mode | CH + (send Page Up to the TV) |
+| Ctrl+F or Page Down in D-pad mode | CH − (send Page Down to the TV) |
+| `/` in D-pad mode | Send Android Search; while typing, enter a literal slash |
+| `*` in D-pad mode | Send Bookmark once; the TV app decides whether to mark a favourite |
+| `f` in D-pad mode | Send Android's [fullscreen key](https://developer.android.com/reference/android/view/KeyEvent#KEYCODE_FULLSCREEN) to the current TV app (Android 16 / API 36+); not all apps support it |
 | Ctrl+K / Ctrl+J | Volume down / up; Ctrl+H and Ctrl+L are unassigned |
 | m (no modifier) | Toggle mute |
 | I | Focus Keyboard input |
 | Esc or `Ctrl+[` | Leave typing or pointer mode; otherwise send TV Back |
+| Backspace | D-pad: send TV Back once per press. While typing: delete the preceding character. Unbound in pointer mode. |
+| Home | D-pad: open the Android TV home screen. Stays local in pointer mode and while typing. |
 | Arrow keys | Move the D-pad |
 | Enter / Return | TV OK |
 

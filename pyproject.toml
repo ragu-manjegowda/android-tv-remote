@@ -8,7 +8,7 @@ version = "1.0.0"
 authors = [
   { name="Rex Ackermann" },
 ]
-description = "An Android TV desktop remote with D-pad navigation and a trackpad for the TV cursor."
+description = "A keyboard-driven Android TV desktop remote with D-pad navigation and a trackpad for the TV cursor."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

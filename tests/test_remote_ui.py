@@ -151,6 +151,113 @@ class TestRemoteInput(RemoteUiCase):
         )
         self.controller.send_text.assert_called_once_with(" ")
 
+    def test_backspace_sends_back_only_in_dpad_mode(self):
+        self.focus_remote()
+        keys = Qt.Key
+        self.press(keys.Key_Backspace)
+        self.repeat(keys.Key_Backspace)
+        self.controller.send_key.assert_called_once_with("BACK")
+        self.controller.send_key.reset_mock()
+
+        self.press(keys.Key_F2)
+        self.press(keys.Key_Backspace)
+        self.assertTrue(self.pad.pointer_active)
+        self.controller.send_key.assert_not_called()
+
+        self.press(keys.Key_Escape)
+        self.press(keys.Key_I)
+        self.press(keys.Key_Backspace)
+        self.assertTrue(self.window.txt_input.hasFocus())
+        self.controller.send_key.assert_called_once_with("DEL")
+
+    def test_home_sends_tv_home_once_only_in_dpad_mode(self):
+        self.focus_remote()
+        keys = Qt.Key
+        self.press(keys.Key_Home)
+        self.repeat(keys.Key_Home)
+        self.controller.send_key.assert_called_once_with("HOME")
+        self.controller.send_key.reset_mock()
+
+        self.press(keys.Key_F2)
+        self.assertTrue(self.pad.pointer_active)
+        self.press(keys.Key_Home)
+        self.press(keys.Key_Escape)
+        self.press(keys.Key_I)
+        self.assertTrue(self.window.txt_input.hasFocus())
+        self.press(keys.Key_Home)
+        self.controller.send_key.assert_not_called()
+
+    def test_paging_and_search_are_dpad_shortcuts(self):
+        self.focus_remote()
+        self.controller.send_text = Mock()
+        keys = Qt.Key
+        modifiers = Qt.KeyboardModifier
+        chords = (
+            (keys.Key_B, modifiers.ControlModifier),
+            (keys.Key_PageUp, modifiers.NoModifier),
+            (keys.Key_F, modifiers.ControlModifier),
+            (keys.Key_PageDown, modifiers.NoModifier),
+            (keys.Key_Slash, modifiers.NoModifier),
+        )
+        for key, modifier in chords:
+            self.press(key, modifier)
+        self.repeat(keys.Key_Slash)
+        self.assertEqual(
+            self.controller.send_key.call_args_list,
+            [call("PAGE_UP")] * 2 + [call("PAGE_DOWN")] * 2 + [call("SEARCH")],
+        )
+        self.controller.send_key.reset_mock()
+
+        self.press(keys.Key_F2)
+        for key, modifier in chords:
+            self.press(key, modifier)
+        self.assertTrue(self.pad.pointer_active)
+        self.press(keys.Key_Escape)
+        self.press(keys.Key_I)
+        for key, modifier in chords:
+            self.press(key, modifier)
+        self.controller.send_key.assert_not_called()
+        self.controller.send_text.assert_called_once_with("/")
+
+    def test_bookmark_and_fullscreen_only_fire_once_in_dpad_mode(self):
+        self.focus_remote()
+        self.controller.send_text = Mock()
+        keys = Qt.Key
+
+        def shifted_star(repeat=False):
+            event = QKeyEvent(
+                QEvent.Type.KeyPress,
+                keys.Key_8,
+                Qt.KeyboardModifier.ShiftModifier,
+                "*",
+                repeat,
+            )
+            QApplication.sendEvent(self.window.focusWidget(), event)
+
+        shifted_star()
+        shifted_star(repeat=True)
+        self.press(keys.Key_F)
+        self.repeat(keys.Key_F)
+        self.press(keys.Key_F, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(
+            self.controller.send_key.call_args_list,
+            [call("BOOKMARK"), call("FULLSCREEN"), call("PAGE_DOWN")],
+        )
+        self.controller.send_key.reset_mock()
+
+        self.press(keys.Key_F2)
+        shifted_star()
+        self.press(keys.Key_F)
+        self.assertTrue(self.pad.pointer_active)
+        self.press(keys.Key_Escape)
+        self.press(keys.Key_I)
+        shifted_star()
+        self.press(keys.Key_F)
+        self.controller.send_key.assert_not_called()
+        self.assertEqual(
+            self.controller.send_text.call_args_list, [call("*"), call("f")]
+        )
+
     def test_custom_keymaps_drive_actions_help_and_typing_exit(self):
         self.window.hide()
         self.config.set(
@@ -333,13 +440,15 @@ class TestRemoteInput(RemoteUiCase):
         keys = Qt.Key
         modifiers = Qt.KeyboardModifier
         for key, modifier in (
+            (keys.Key_U, modifiers.ControlModifier),
+            (keys.Key_D, modifiers.ControlModifier),
             (keys.Key_H, modifiers.ControlModifier),
             (keys.Key_L, modifiers.ControlModifier),
-            (keys.Key_Home, modifiers.NoModifier),
+            (keys.Key_Home, modifiers.ControlModifier),
             (keys.Key_Menu, modifiers.NoModifier),
-            (keys.Key_Backspace, modifiers.NoModifier),
-            (keys.Key_PageUp, modifiers.NoModifier),
-            (keys.Key_PageDown, modifiers.NoModifier),
+            (keys.Key_Backspace, modifiers.ControlModifier),
+            (keys.Key_PageUp, modifiers.ControlModifier),
+            (keys.Key_PageDown, modifiers.ControlModifier),
             (keys.Key_Pause, modifiers.NoModifier),
             (keys.Key_MediaPlay, modifiers.NoModifier),
             (keys.Key_MediaPause, modifiers.NoModifier),

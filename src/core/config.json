@@ -49,6 +49,29 @@
             "Esc",
             "Ctrl+["
         ],
+        "back": [
+            "Backspace"
+        ],
+        "home": [
+            "Home"
+        ],
+        "page_up": [
+            "Ctrl+B",
+            "PgUp"
+        ],
+        "page_down": [
+            "Ctrl+F",
+            "PgDown"
+        ],
+        "search": [
+            "/"
+        ],
+        "bookmark": [
+            "*"
+        ],
+        "fullscreen": [
+            "F"
+        ],
         "volume_down": [
             "Ctrl+K"
         ],

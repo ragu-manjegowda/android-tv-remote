@@ -10,6 +10,8 @@ from android_tv_remote.core.config import cfg
 
 logger = logging.getLogger(__name__)
 
+_KEYCODE_FULLSCREEN = 325
+
 
 class AndroidTVController:
     """
@@ -194,7 +196,8 @@ class AndroidTVController:
         logger.debug("Sending remote key %s", key_code)
 
         try:
-            self.client.send_key_command(key_code, direction)
+            wire_key = _KEYCODE_FULLSCREEN if key_code == "FULLSCREEN" else key_code
+            self.client.send_key_command(wire_key, direction)
         except Exception as e:
             logger.error("Failed to send key: %s", e)
 

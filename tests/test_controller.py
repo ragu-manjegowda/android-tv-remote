@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, Mock, patch
 
 from androidtvremote2 import AndroidTVRemote
-from androidtvremote2.remotemessage_pb2 import RemoteMessage
+from androidtvremote2.remotemessage_pb2 import RemoteDirection, RemoteMessage
 
 from android_tv_remote.core.config import Config
 from android_tv_remote.core.controller import AndroidTVController
@@ -121,7 +121,7 @@ class TestTVRemote(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(cert.is_file())
         self.assertTrue(key.is_file())
 
-    async def test_text_is_inserted_once_into_current_tv_field(self):
+    async def connect_mock_tv(self):
         loop = asyncio.get_running_loop()
         controller = AndroidTVController()
         client = AndroidTVRemote("test", "", "", "192.0.2.1")
@@ -151,6 +151,26 @@ class TestTVRemote(unittest.IsolatedAsyncioTestCase):
             await client.async_connect()
         controller.client = client
         controller.is_connected = True
+        return controller, receive, transport
+
+    def sent_message(self, transport):
+        frame = b"".join(args[0] for args, kwargs in transport.write.call_args_list)
+        self.assertTrue(frame)
+        self.assertEqual(frame[0], len(frame) - 1)
+        return RemoteMessage.FromString(frame[1:])
+
+    async def test_bookmark_and_fullscreen_send_android_key_codes(self):
+        controller, _, transport = await self.connect_mock_tv()
+        for key, code in (("BOOKMARK", 174), ("FULLSCREEN", 325)):
+            with self.subTest(key=key):
+                transport.write.reset_mock()
+                controller.send_key(key)
+                event = self.sent_message(transport).remote_key_inject
+                self.assertEqual(event.key_code, code)
+                self.assertEqual(event.direction, RemoteDirection.SHORT)
+
+    async def test_text_is_inserted_once_into_current_tv_field(self):
+        controller, receive, transport = await self.connect_mock_tv()
         for field, text in ((21, "h"), (21, "i"), (22, "São 東京?")):
             message = RemoteMessage()
             message.remote_ime_key_inject.app_info.counter = 7
@@ -158,10 +178,7 @@ class TestTVRemote(unittest.IsolatedAsyncioTestCase):
             receive(message)
             transport.write.reset_mock()
             controller.send_text(text)
-            frame = b"".join(args[0] for args, kwargs in transport.write.call_args_list)
-            self.assertTrue(frame)
-            self.assertEqual(frame[0], len(frame) - 1)
-            batch = RemoteMessage.FromString(frame[1:]).remote_ime_batch_edit
+            batch = self.sent_message(transport).remote_ime_batch_edit
             self.assertEqual((batch.ime_counter, batch.field_counter), (7, field))
             self.assertEqual(len(batch.edit_info), 1)
             edit = batch.edit_info[0]

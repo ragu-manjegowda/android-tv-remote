@@ -21,6 +21,13 @@ _GROUPS = (
     (("click",), "Pointer: left click"),
     (("type",), "Type or paste into the TV’s focused field"),
     (("escape",), "Leave pointer or typing mode; otherwise TV Back"),
+    (("back",), "D-pad: TV Back"),
+    (("home",), "D-pad: TV Home"),
+    (("page_up",), "D-pad: CH + (page up)"),
+    (("page_down",), "D-pad: CH − (page down)"),
+    (("search",), "D-pad: TV Search"),
+    (("bookmark",), "D-pad: bookmark / favourite (if the TV app supports it)"),
+    (("fullscreen",), "D-pad: toggle TV app fullscreen (Android 16+)"),
     (("volume_down", "volume_up"), "Volume down / up"),
     (("volume_mute",), "Toggle mute"),
     (
@@ -34,7 +41,16 @@ _GROUPS = (
 def _modes(action):
     if action == "click" or action.startswith("fast_"):
         return ("pointer",)
-    if action == "media_play_pause":
+    if action in (
+        "back",
+        "bookmark",
+        "fullscreen",
+        "home",
+        "media_play_pause",
+        "page_up",
+        "page_down",
+        "search",
+    ):
         return ("dpad",)
     if action == "escape":
         return ("dpad", "pointer", "typing")
