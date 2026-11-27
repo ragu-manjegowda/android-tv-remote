@@ -899,7 +899,6 @@ class AndroidTVRemoteApp(QMainWindow):
             "escape",
             "click",
             "VOLUME_MUTE",
-            "POWER",
         ):
             return True
         if action == "help":

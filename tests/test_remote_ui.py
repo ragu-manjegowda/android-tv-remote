@@ -139,8 +139,8 @@ class TestRemoteInput(RemoteUiCase):
                 call("DPAD_RIGHT"),
                 call("DPAD_LEFT"),
                 call("DPAD_CENTER"),
-                call("VOLUME_DOWN"),
                 call("VOLUME_UP"),
+                call("VOLUME_DOWN"),
                 call("VOLUME_MUTE"),
             ],
         )
@@ -194,6 +194,61 @@ class TestRemoteInput(RemoteUiCase):
                 self.controller.send_key.assert_called_once_with("DPAD_LEFT")
                 self.controller.send_key.reset_mock()
         self.press(keys.Key_Escape)
+        self.controller.send_key.assert_called_once_with("BACK")
+
+    def test_unbound_remote_keys_are_not_consumed(self):
+        self.focus_remote()
+        keys = Qt.Key
+        modifiers = Qt.KeyboardModifier
+        for key, modifier in (
+            (keys.Key_H, modifiers.ControlModifier),
+            (keys.Key_L, modifiers.ControlModifier),
+            (keys.Key_Home, modifiers.NoModifier),
+            (keys.Key_Menu, modifiers.NoModifier),
+            (keys.Key_Backspace, modifiers.NoModifier),
+            (keys.Key_PageUp, modifiers.NoModifier),
+            (keys.Key_PageDown, modifiers.NoModifier),
+            (keys.Key_Pause, modifiers.NoModifier),
+            (keys.Key_MediaPlay, modifiers.NoModifier),
+            (keys.Key_MediaPause, modifiers.NoModifier),
+            (keys.Key_MediaTogglePlayPause, modifiers.NoModifier),
+            (keys.Key_MediaPrevious, modifiers.NoModifier),
+            (keys.Key_MediaNext, modifiers.NoModifier),
+            (keys.Key_MediaStop, modifiers.NoModifier),
+            (keys.Key_F4, modifiers.AltModifier),
+        ):
+            with self.subTest(key=key):
+                event = QKeyEvent(QEvent.Type.KeyPress, key, modifier)
+                self.assertFalse(
+                    self.window.eventFilter(self.window.remote_scroll, event)
+                )
+        self.controller.send_key.assert_not_called()
+
+    def test_ctrl_bracket_matches_escape_across_modes(self):
+        self.focus_remote()
+        self.controller.send_text = Mock()
+        keys = Qt.Key
+        control = Qt.KeyboardModifier.ControlModifier
+        self.press(keys.Key_I)
+        self.press(keys.Key_BracketLeft)
+        self.controller.send_text.assert_called_once_with("[")
+        self.repeat(keys.Key_BracketLeft, control)
+        self.assertTrue(self.window.txt_input.hasFocus())
+        self.press(keys.Key_BracketLeft, control)
+        self.assertFalse(self.window.txt_input.hasFocus())
+        self.repeat(keys.Key_BracketLeft, control)
+        self.controller.send_text.assert_called_once_with("[")
+        self.controller.send_key.assert_not_called()
+
+        self.press(keys.Key_F2)
+        self.assertTrue(self.pad.pointer_active)
+        self.press(keys.Key_BracketLeft, control)
+        self.assertFalse(self.pad.pointer_active)
+        self.repeat(keys.Key_BracketLeft, control)
+        self.controller.send_key.assert_not_called()
+
+        self.press(keys.Key_BracketLeft, control)
+        self.repeat(keys.Key_BracketLeft, control)
         self.controller.send_key.assert_called_once_with("BACK")
 
     def test_shortcuts_help_aliases_and_scroll(self):
@@ -267,7 +322,7 @@ class TestRemoteInput(RemoteUiCase):
             keys.Key_Return,
         ):
             self.press(key)
-        for key in (keys.Key_H, keys.Key_J, keys.Key_M):
+        for key in (keys.Key_H, keys.Key_J, keys.Key_K, keys.Key_M):
             self.press(key, Qt.KeyboardModifier.ControlModifier)
         self.press(keys.Key_Escape)
         self.assertFalse(editor.hasFocus())

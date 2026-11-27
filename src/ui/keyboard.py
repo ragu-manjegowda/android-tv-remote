@@ -22,8 +22,11 @@ SHORTCUT_ROWS = (
     ),
     ({"Space": "click"}, "Pointer: left click"),
     ({"I": "type"}, "Type or paste into the TV’s focused field"),
-    ({"Esc": "escape"}, "Leave pointer or typing mode; otherwise TV Back"),
-    ({"Ctrl+H": "VOLUME_DOWN", "Ctrl+J": "VOLUME_UP"}, "Volume down / up"),
+    (
+        {"Esc": "escape", "Ctrl+[": "escape"},
+        "Leave pointer or typing mode; otherwise TV Back",
+    ),
+    ({"Ctrl+K": "VOLUME_DOWN", "Ctrl+J": "VOLUME_UP"}, "Volume down / up"),
     ({"Ctrl+M": "VOLUME_MUTE"}, "Toggle mute"),
     (
         {
@@ -35,24 +38,6 @@ SHORTCUT_ROWS = (
         "D-pad",
     ),
     ({"Enter": "DPAD_CENTER", "Return": "DPAD_CENTER"}, "TV OK"),
-    (
-        {"Home": "HOME", "Menu": "SETTINGS", "Backspace": "DEL"},
-        "TV Home / Settings / Delete",
-    ),
-    ({"PgUp": "VOLUME_UP", "PgDown": "VOLUME_DOWN"}, "Volume up / down"),
-    (
-        {"Pause": "MEDIA_PLAY_PAUSE", "Media Play": "MEDIA_PLAY_PAUSE"},
-        "Play or pause",
-    ),
-    (
-        {
-            "Media Previous": "MEDIA_PREVIOUS",
-            "Media Next": "MEDIA_NEXT",
-            "Media Stop": "MEDIA_STOP",
-        },
-        "Previous / next / stop",
-    ),
-    ({"Alt+F4": "POWER"}, "TV power (if not reserved by the desktop)"),
 )
 
 _ACTIONS = {
@@ -104,12 +89,14 @@ class TVKeyboard(QLineEdit):
         self.composing = False
 
     def keyPressEvent(self, event):
-        if not self.composing and event.modifiers() == Qt.KeyboardModifier.NoModifier:
-            if event.key() == Qt.Key.Key_Escape:
-                if not event.isAutoRepeat():
-                    self.finishedTyping.emit()
-                event.accept()
-                return
+        if self.composing:
+            return super().keyPressEvent(event)
+        if shortcut_action(event) == "escape":
+            if not event.isAutoRepeat():
+                self.finishedTyping.emit()
+            event.accept()
+            return
+        if event.modifiers() == Qt.KeyboardModifier.NoModifier:
             command = {
                 Qt.Key.Key_Backspace: "DEL",
                 Qt.Key.Key_Delete: "FORWARD_DEL",

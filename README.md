@@ -182,6 +182,9 @@ restarting the app. Only that optional backend needs the desktop `adb` tool,
 
 On the **Remote** tab, press **?** or **F1** to open the **Shortcuts** card
 below Keyboard input. The Navigation header shows the current mode.
+Home, Menu, Backspace, Page Up/Down, media keys, and Alt+F4 are not remote
+shortcuts. They keep their local behavior, except that Backspace deletes
+text on the TV while typing in **Keyboard input**.
 
 | Keys | Action |
 | --- | --- |
@@ -189,17 +192,20 @@ below Keyboard input. The Navigation header shows the current mode.
 | Shift+M or F2 | Enter pointer mode when the trackpad is ready |
 | H / J / K / L in pointer mode | Move the TV cursor; hold to repeat, or add Shift for 4× larger steps |
 | Space in pointer mode | Left-click once |
-| Ctrl+H / Ctrl+J | Volume down / up; Ctrl+K and Ctrl+L are unassigned |
+| Ctrl+K / Ctrl+J | Volume down / up; Ctrl+H and Ctrl+L are unassigned |
 | Ctrl+M | Toggle mute |
 | I | Focus Keyboard input |
-| Esc | Leave typing or pointer mode; otherwise send TV Back |
+| Esc or `Ctrl+[` | Leave typing or pointer mode; otherwise send TV Back |
+| Arrow keys | Move the D-pad |
+| Enter / Return | TV OK |
 
 To type, select a text field **on the TV**, then press **I** or click
 **Keyboard input** on the desktop. Type or paste normally: the app forwards
 committed text at the TV cursor, not desktop key positions. The desktop
 input clears as it sends; use the TV field to see and edit the result.
 Left/Right move the TV caret, Backspace/Delete edit at the caret, and Enter
-sends OK. Remote shortcuts don't take over the typing or pairing fields.
+sends OK. While typing, press **Esc** or `Ctrl+[` to leave the field before
+using volume shortcuts. Remote shortcuts are disabled during pairing.
 
 ---
 
