@@ -196,16 +196,19 @@ def create_application():
         os.environ.setdefault("QT_QPA_PLATFORMTHEME", "gtk3")
     app = QApplication(sys.argv)
     app.setDesktopFileName("android-tv-remote")
-    icon = Path(__file__).with_name("icons") / "android-tv-remote.svg"
-    app.setWindowIcon(QIcon(str(icon)))
     follow_solarized_variant(app, lambda variant: _apply_theme(app, variant))
     return app
 
 
 def _apply_theme(app, variant):
+    name = (
+        "android-tv-remote-light.svg" if variant == "light" else "android-tv-remote.svg"
+    )
+    app.setWindowIcon(QIcon(str(Path(__file__).with_name("icons") / name)))
     base = solarized_stylesheet(variant)
     app.setPalette(surface_palette(base, variant))
     danger = "#ef897a" if variant == "dark" else "#a22c24"
+    tab_ink = "#eee8d5" if variant == "dark" else "#073642"
     app.setStyleSheet(
         base
         + """
@@ -215,7 +218,9 @@ def _apply_theme(app, variant):
         QTabBar { background: palette(button); border: 1px solid palette(mid); border-radius: 10px; }
         QTabBar::tab { color: palette(window-text); padding: 7px 15px; margin: 2px;
                        border: 1px solid transparent; border-radius: 7px; }
-        QTabBar::tab:selected, QTabBar::tab:focus { background: palette(window); border-color: palette(highlight); }
+        QTabBar::tab:focus { border-color: palette(highlight); }
+        QTabBar::tab:selected { background: palette(window); color: TAB_INK; font-weight: bold;
+                                border-color: palette(highlight); }
         QTabWidget::pane { top: 4px; }
         QFrame[layer="section"], QFrame[layer="card"] {
             background: palette(button); border: 1px solid palette(mid); border-radius: 16px;
@@ -239,5 +244,5 @@ def _apply_theme(app, variant):
         QScrollBar::handle:vertical { background: palette(mid); border-radius: 4px; min-height: 22px; }
         QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
         QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
-    """.replace("DANGER_COLOR", danger)
+    """.replace("DANGER_COLOR", danger).replace("TAB_INK", tab_ink)
     )

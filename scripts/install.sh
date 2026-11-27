@@ -17,4 +17,6 @@ install -Dm644 "$project_root/packaging/linux/android-tv-remote.desktop" \
     /usr/share/applications/android-tv-remote.desktop
 install -Dm644 "$project_root/src/ui/icons/android-tv-remote.svg" \
     /usr/share/icons/hicolor/scalable/apps/android-tv-remote.svg
+install -Dm644 "$project_root/src/ui/icons/android-tv-remote-light.svg" \
+    /usr/share/icons/Solarized-FLAT-Blue/scalable/apps/android-tv-remote.svg
 echo "Installed android-tv-remote and its desktop launcher."

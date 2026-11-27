@@ -128,8 +128,10 @@ The app loads the dark or light stylesheet from Arch's `qt-solarized` package
 in `/usr/share/qt-solarized/`. If it isn't installed, the app uses the
 matching Solarized stylesheet bundled with the remote. No terminal config is needed.
 By default, the remote follows the system Qt color scheme. When Qt reports a
-change, the open window switches between Solarized Light and Dark without a
-restart. To keep one variant fixed, launch with
+change, the open window and its task-list icon switch together without a
+restart. The launcher looks up its icon independently: Solarized-FLAT-Blue
+gets the light artwork, and themes without their own icon use the hicolor
+fallback. To keep the window on one variant, launch with
 `QT_SOLARIZED_THEME=light android-tv-remote` or set the value to `dark`.
 Passing either Solarized stylesheet explicitly with `-stylesheet` also keeps
 that variant fixed.

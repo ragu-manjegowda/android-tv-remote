@@ -41,7 +41,7 @@ include-package-data = false
 
 [tool.setuptools.package-data]
 "android_tv_remote.core" = ["config.json"]
-"android_tv_remote.ui" = ["icons/android-tv-remote.svg", "themes/*.qss", "themes/LICENSE"]
+"android_tv_remote.ui" = ["icons/*.svg", "themes/*.qss", "themes/LICENSE"]
 
 [tool.mypy]
 cache_dir = "build/mypy"

@@ -676,6 +676,47 @@ class TestRemoteLayout(RemoteUiCase):
                 self.assertEqual(self.app.palette().window(), expected.window())
                 self.assertEqual(self.pad.palette().button(), expected.button())
                 self.assertEqual(danger.palette().buttonText().color().name(), accent)
+                icon = self.window.windowIcon().pixmap(64).toImage()
+                self.assertFalse(icon.isNull())
+                screen_color = "#073642" if variant == "dark" else "#eee8d5"
+                self.assertEqual(icon.pixelColor(28, 22).name(), screen_color)
+
+    def test_selected_tab_renders_high_contrast_bold_text(self):
+        bar = self.window.tabs.tabBar()
+        hints = self.app.styleHints()
+        dark, light = Qt.ColorScheme.Dark, Qt.ColorScheme.Light
+        original = self.app.palette().window().color()
+        self.addCleanup(self.app.processEvents)
+        self.addCleanup(
+            hints.colorSchemeChanged.emit,
+            dark if original.lightness() < 128 else light,
+        )
+
+        def ink_pixels(index, scheme):
+            image = bar.grab(bar.tabRect(index).adjusted(8, 5, -8, -5)).toImage()
+            levels = (
+                image.pixelColor(column, row).lightness()
+                for row in range(image.height())
+                for column in range(image.width())
+            )
+            return sum(
+                level > 175 if scheme == dark else level < 90 for level in levels
+            )
+
+        for scheme in (dark, light):
+            hints.colorSchemeChanged.emit(scheme)
+            self.app.processEvents()
+            for index in range(bar.count()):
+                with self.subTest(scheme=scheme, tab=bar.tabText(index)):
+                    bar.setCurrentIndex(index)
+                    self.app.processEvents()
+                    bold = ink_pixels(index, scheme)
+                    bar.setStyleSheet("QTabBar::tab:selected { font-weight: normal; }")
+                    self.app.processEvents()
+                    normal = ink_pixels(index, scheme)
+                    bar.setStyleSheet("")
+                    self.assertGreater(normal, 0)
+                    self.assertGreater(bold, normal)
 
     def test_navigation_columns_scroll_together(self):
         self.window.resize(self.window.minimumSize())
