@@ -1,8 +1,9 @@
 import os
 import sys
+from pathlib import Path
 
 from PyQt6.QtCore import QRect, QSize, Qt
-from PyQt6.QtGui import QFont, QFontMetrics, QPainter, QPalette, QPen
+from PyQt6.QtGui import QFont, QFontMetrics, QIcon, QPainter, QPalette, QPen
 from PyQt6.QtWidgets import (
     QApplication,
     QBoxLayout,
@@ -194,6 +195,9 @@ def create_application():
     if sys.platform.startswith("linux"):
         os.environ.setdefault("QT_QPA_PLATFORMTHEME", "gtk3")
     app = QApplication(sys.argv)
+    app.setDesktopFileName("android-tv-remote")
+    icon = Path(__file__).with_name("icons") / "android-tv-remote.svg"
+    app.setWindowIcon(QIcon(str(icon)))
     follow_solarized_variant(app, lambda variant: _apply_theme(app, variant))
     return app
 

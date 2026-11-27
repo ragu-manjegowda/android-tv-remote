@@ -15,4 +15,6 @@ python3 -m venv "$venv"
 ln -sfn "$venv/bin/android-tv-remote" /usr/local/bin/android-tv-remote
 install -Dm644 "$project_root/packaging/linux/android-tv-remote.desktop" \
     /usr/share/applications/android-tv-remote.desktop
+install -Dm644 "$project_root/src/ui/icons/android-tv-remote.svg" \
+    /usr/share/icons/hicolor/scalable/apps/android-tv-remote.svg
 echo "Installed android-tv-remote and its desktop launcher."

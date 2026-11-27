@@ -2,7 +2,7 @@
 Name=Android TV Remote
 Comment=Control your Android TV
 Exec=systemd-cat --identifier=android-tv-remote android-tv-remote
-Icon=utilities-terminal
+Icon=android-tv-remote
 Terminal=false
 Type=Application
 Categories=Utility;Network;

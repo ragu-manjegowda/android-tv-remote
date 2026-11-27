@@ -444,6 +444,13 @@ class TestRemoteInput(RemoteUiCase):
 
 
 class TestRemoteLayout(RemoteUiCase):
+    def test_window_exposes_desktop_icon_at_panel_and_launcher_sizes(self):
+        self.assertEqual(self.app.desktopFileName(), "android-tv-remote")
+        for size in (16, 32, 128):
+            with self.subTest(size=size):
+                pixmap = self.window.windowIcon().pixmap(size)
+                self.assertEqual((pixmap.width(), pixmap.height()), (size, size))
+
     def test_installed_solarized_stylesheet_drives_custom_surfaces(self):
         with (
             TemporaryDirectory() as directory,
