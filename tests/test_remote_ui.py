@@ -18,8 +18,8 @@ from android_tv_remote.ui.surfaces import (
     create_application,
 )
 from android_tv_remote.ui.theme import (
+    follow_solarized_variant,
     solarized_stylesheet,
-    solarized_variant,
     surface_palette,
 )
 
@@ -51,7 +51,8 @@ class RemoteUiCase(unittest.TestCase):
             os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         if os.getenv("QT_QPA_PLATFORM") == "offscreen":
             os.environ.setdefault("QT_QPA_PLATFORMTHEME", "generic")
-        cls.app = QApplication.instance() or create_application()
+        with patch.dict(os.environ, QT_SOLARIZED_THEME="auto"):
+            cls.app = QApplication.instance() or create_application()
 
     def setUp(self):
         for target in (
@@ -202,13 +203,56 @@ class TestRemoteLayout(RemoteUiCase):
 
     def test_solarized_variant_respects_launcher_and_environment(self):
         app = Mock()
+        apply_variant = Mock()
         with patch.dict(os.environ, QT_SOLARIZED_THEME="light"):
             app.styleSheet.return_value = ""
-            self.assertEqual(solarized_variant(app), "light")
+            follow_solarized_variant(app, apply_variant)
             app.styleSheet.return_value = (
                 "file:///usr/share/qt-solarized/solarized-dark.qss"
             )
-            self.assertEqual(solarized_variant(app), "dark")
+            follow_solarized_variant(app, apply_variant)
+        self.assertEqual(apply_variant.call_args_list, [call("light"), call("dark")])
+        app.styleHints.assert_not_called()
+
+    def test_initial_variant_uses_palette_only_for_unknown_scheme(self):
+        app = Mock()
+        app.styleSheet.return_value = ""
+        with patch.dict(os.environ, QT_SOLARIZED_THEME="auto"):
+            for scheme, lightness, expected in (
+                (Qt.ColorScheme.Dark, 255, "dark"),
+                (Qt.ColorScheme.Light, 0, "light"),
+                (Qt.ColorScheme.Unknown, 0, "dark"),
+                (Qt.ColorScheme.Unknown, 255, "light"),
+            ):
+                with self.subTest(scheme=scheme, lightness=lightness):
+                    app.styleHints().colorScheme.return_value = scheme
+                    app.palette().color().lightness.return_value = lightness
+                    apply_variant = Mock()
+                    follow_solarized_variant(app, apply_variant)
+                    apply_variant.assert_called_once_with(expected)
+
+    def test_open_remote_follows_qt_color_scheme(self):
+        def change_scheme(scheme):
+            self.app.styleHints().colorSchemeChanged.emit(scheme)
+            self.app.processEvents()
+
+        roles = QPalette.ColorRole
+        dark, light = Qt.ColorScheme.Dark, Qt.ColorScheme.Light
+        original = self.app.palette().color(roles.Window)
+        self.addCleanup(change_scheme, dark if original.lightness() < 128 else light)
+        danger = self.window.findChild(QPushButton, "btn_danger")
+        for scheme, variant, accent in (
+            (dark, "dark", "#ef897a"),
+            (light, "light", "#a22c24"),
+            (Qt.ColorScheme.Unknown, "light", "#a22c24"),
+            (dark, "dark", "#ef897a"),
+        ):
+            with self.subTest(scheme=scheme):
+                change_scheme(scheme)
+                expected = surface_palette(solarized_stylesheet(variant), variant)
+                self.assertEqual(self.app.palette().window(), expected.window())
+                self.assertEqual(self.pad.palette().button(), expected.button())
+                self.assertEqual(danger.palette().buttonText().color().name(), accent)
 
     def test_navigation_columns_scroll_together(self):
         self.window.resize(self.window.minimumSize())

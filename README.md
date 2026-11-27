@@ -124,9 +124,13 @@ pairing keys remain in `~/.config/android-tv-remote/`, outside the build tree.
 The app loads the dark or light stylesheet from Arch's `qt-solarized` package
 in `/usr/share/qt-solarized/`. If it isn't installed, the app uses the
 matching Solarized stylesheet bundled with the remote. No terminal config is needed.
-The desktop palette selects the variant at startup (GTK 3 by default on Linux).
-To override it, launch with `QT_SOLARIZED_THEME=light android-tv-remote` or
-set the value to `dark`. To use your own copies of the stylesheets, set
+By default, the remote follows the system Qt color scheme. When Qt reports a
+change, the open window switches between Solarized Light and Dark without a
+restart. To keep one variant fixed, launch with
+`QT_SOLARIZED_THEME=light android-tv-remote` or set the value to `dark`.
+Passing either Solarized stylesheet explicitly with `-stylesheet` also keeps
+that variant fixed.
+To use your own copies of the stylesheets, set
 `QT_SOLARIZED_DIR` to the directory containing `solarized-dark.qss` and
 `solarized-light.qss`. Sections and cards use distinct background tones;
 on composited Linux desktops the gaps between them remain transparent.

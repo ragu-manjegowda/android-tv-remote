@@ -1,12 +1,12 @@
 import os
 from pathlib import Path
 
-from PyQt6.QtCore import QUrl
+from PyQt6.QtCore import Qt, QUrl
 from PyQt6.QtGui import QColor, QPalette
 from PyQt6.QtWidgets import QLineEdit
 
 
-def solarized_variant(app):
+def _solarized_override(app):
     filename = QUrl(app.styleSheet()).fileName()
     for variant in ("dark", "light"):
         if filename == f"solarized-{variant}.qss":
@@ -14,8 +14,33 @@ def solarized_variant(app):
     requested = os.environ.get("QT_SOLARIZED_THEME")
     if requested in ("dark", "light"):
         return requested
-    window = app.palette().color(QPalette.ColorRole.Window)
-    return "dark" if window.lightness() < 128 else "light"
+    return None
+
+
+def follow_solarized_variant(app, apply_variant):
+    override = _solarized_override(app)
+    if override:
+        apply_variant(override)
+        return
+
+    hints = app.styleHints()
+    variants = {Qt.ColorScheme.Dark: "dark", Qt.ColorScheme.Light: "light"}
+    current = variants.get(hints.colorScheme())
+    if current is None:
+        window = app.palette().color(QPalette.ColorRole.Window)
+        current = "dark" if window.lightness() < 128 else "light"
+    apply_variant(current)
+
+    def on_scheme_changed(scheme):
+        nonlocal current
+        variant = variants.get(scheme)
+        if variant is not None and variant != current:
+            current = variant
+            apply_variant(variant)
+
+    hints.colorSchemeChanged.connect(
+        on_scheme_changed, Qt.ConnectionType.QueuedConnection
+    )
 
 
 def solarized_stylesheet(variant):

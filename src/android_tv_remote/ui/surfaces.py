@@ -19,8 +19,8 @@ from PyQt6.QtWidgets import (
 )
 
 from android_tv_remote.ui.theme import (
+    follow_solarized_variant,
     solarized_stylesheet,
-    solarized_variant,
     surface_palette,
 )
 
@@ -194,7 +194,11 @@ def create_application():
     if sys.platform.startswith("linux"):
         os.environ.setdefault("QT_QPA_PLATFORMTHEME", "gtk3")
     app = QApplication(sys.argv)
-    variant = solarized_variant(app)
+    follow_solarized_variant(app, lambda variant: _apply_theme(app, variant))
+    return app
+
+
+def _apply_theme(app, variant):
     base = solarized_stylesheet(variant)
     app.setPalette(surface_palette(base, variant))
     danger = "#ef897a" if variant == "dark" else "#a22c24"
@@ -233,4 +237,3 @@ def create_application():
         QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
     """.replace("DANGER_COLOR", danger)
     )
-    return app
