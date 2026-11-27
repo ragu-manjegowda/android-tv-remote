@@ -16,7 +16,7 @@ from cryptography.x509.oid import NameOID
 from google.protobuf.message import DecodeError
 from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
 
-import shield_protocol as wire
+from android_tv_remote.backends import shield_protocol as wire
 
 
 def _identity(cert, key):

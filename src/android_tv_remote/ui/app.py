@@ -23,7 +23,12 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QSize
 from PyQt6.QtGui import QKeyEvent, QCursor
 
-from ui_surfaces import (
+from android_tv_remote.backends.adb_mouse import AdbMouse
+from android_tv_remote.backends.shield_mouse import ShieldMouse
+from android_tv_remote.core.config import cfg
+from android_tv_remote.core.controller import AndroidTVController
+from android_tv_remote.core.discovery import DeviceDiscovery
+from android_tv_remote.ui.surfaces import (
     DeviceDelegate,
     DeviceList,
     ScrollPage,
@@ -33,13 +38,7 @@ from ui_surfaces import (
     create_application,
     label,
 )
-
-from config import cfg
-from android_tv_controller import AndroidTVController
-from device_discovery import DeviceDiscovery
-from adb_mouse import AdbMouse
-from shield_mouse import ShieldMouse
-from touchpad_widget import TrackpadWidget
+from android_tv_remote.ui.trackpad import TrackpadWidget
 
 logger = logging.getLogger(__name__)
 
@@ -942,7 +941,3 @@ def main():
 
     with loop:
         loop.run_forever()
-
-
-if __name__ == "__main__":
-    main()

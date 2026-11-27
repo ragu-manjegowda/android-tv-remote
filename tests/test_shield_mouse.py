@@ -15,8 +15,8 @@ from cryptography.hazmat.primitives.serialization import (
     load_pem_private_key,
 )
 
-import shield_protocol as wire
-from shield_mouse import ShieldMouse, _bootstrap
+from android_tv_remote.backends import shield_protocol as wire
+from android_tv_remote.backends.shield_mouse import ShieldMouse, _bootstrap
 
 
 class TestShieldSession(unittest.IsolatedAsyncioTestCase):
@@ -48,7 +48,8 @@ class TestShieldSession(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(server.close)
         self.port = server.sockets[0].getsockname()[1]
         bootstrap = patch(
-            "shield_mouse._bootstrap", return_value=self.bootstrap_identity
+            "android_tv_remote.backends.shield_mouse._bootstrap",
+            return_value=self.bootstrap_identity,
         )
         bootstrap.start()
         self.addCleanup(bootstrap.stop)

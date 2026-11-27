@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=61.0"]
-build-backend = "setuptools.build_meta"
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
 
 [project]
 name = "android-tv-remote"
@@ -11,22 +11,31 @@ authors = [
 description = "An Android TV desktop remote with D-pad navigation and a trackpad for the TV cursor."
 readme = "README.md"
 requires-python = ">=3.8"
+license = "MIT"
+license-files = ["LICENSE"]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: POSIX :: Linux",
 ]
 dependencies = [
-    "PyQt6",
-    "qasync",
-    "androidtvremote2",
-    "zeroconf",
-    "cryptography",
-    "protobuf>=4.25"
+    "PyQt6>=6.6.0",
+    "androidtvremote2>=0.0.10",
+    "zeroconf>=0.131.0",
+    "cryptography>=42.0.0",
+    "aiofiles>=23.2.1",
+    "protobuf>=4.25.0",
+    "async-timeout>=4.0.3",
+    "qasync>=0.27.1",
 ]
 
 [project.scripts]
-android-tv-remote = "tv_remote_app:main"
+android-tv-remote = "android_tv_remote.ui.app:main"
 
-[tool.setuptools]
-py-modules = ["tv_remote_app", "ui_surfaces", "android_tv_controller", "device_discovery", "adb_mouse", "shield_mouse", "shield_protocol", "touchpad_widget", "config"]
+[tool.uv.build-backend]
+source-include = [
+    ".python-version", "uv.lock", "scripts/*.sh", "packaging/linux/*.desktop",
+    "tests/*.py", "tools/**/*.py", "assets/*.png", "docs/*.html",
+]
+
+[tool.mypy]
+cache_dir = "build/mypy"

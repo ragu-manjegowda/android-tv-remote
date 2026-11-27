@@ -59,15 +59,14 @@ The recommended way for Fedora, Ubuntu, Arch, and other Linux distros.
 
 1.  **Install System Dependencies**:
     *   **Fedora**: `sudo dnf install python3-devel`
-    *   **Ubuntu/Debian**: `sudo apt install python3-dev`
+    *   **Ubuntu/Debian**: `sudo apt install python3-dev python3-venv`
     *   **Arch**: `sudo pacman -S python`
 
 2.  **Run the Installer**:
     ```bash
     git clone https://github.com/ragu-manjegowda/android-tv-remote.git
     cd android-tv-remote
-    chmod +x install.sh
-    sudo ./install.sh
+    sudo ./scripts/install.sh
     ```
 
 3.  **Launch**:
@@ -94,14 +93,50 @@ Run the experience natively on Windows 10/11.
     git clone https://github.com/ragu-manjegowda/android-tv-remote.git
     cd android-tv-remote
 
-    # Install Python dependencies
-    pip install -r requirements.txt
+    # Install the package and its dependencies in an isolated environment
+    py -3.11 -m venv build\venv
+    .\build\venv\Scripts\python.exe -m pip install .
 
     # Run the application
-    python tv_remote_app.py
+    .\build\venv\Scripts\python.exe -m android_tv_remote
     ```
 
-> **Pro Tip**: create a shortcut to `pythonw.exe tv_remote_app.py` to run it without the black console window!
+> **Pro Tip**: point a shortcut at the virtual environment's `pythonw.exe` with the argument `-m android_tv_remote` to run without a console window.
+
+---
+
+## Development
+
+From the project root on Linux, use uv directly:
+
+```sh
+export UV_PROJECT_ENVIRONMENT=build/venv
+export PYTHONPYCACHEPREFIX="$PWD/build/pycache"
+uv sync --locked
+uv run --locked android-tv-remote
+uv run --locked python -m unittest discover -s tests -t .
+uv build --out-dir build/dist
+```
+
+To run just the controller tests, use `uv run --locked python -m unittest tests.test_controller`.
+On a headless Linux machine, prefix the test command with `xvfb-run -a`
+to exercise X11 pointer capture. Automated tests do not need a TV.
+
+| Path | Purpose |
+| --- | --- |
+| `src/android_tv_remote/core/` | Configuration, discovery, and Android TV control |
+| `src/android_tv_remote/backends/` | Shield and optional ADB mouse transports |
+| `src/android_tv_remote/ui/` | Qt application, Solarized surfaces, and trackpad widget |
+| `tests/` | Automated controller, protocol, and desktop UI suites |
+| `tools/` | Manual TV exerciser and legacy helpers; not installed with the app |
+| `scripts/`, `packaging/linux/` | System installer and desktop entry |
+| `build/` | Local environment, bytecode, type-checker cache, and distributions |
+
+The exports keep the environment and bytecode under `build/` for this shell.
+Declare dependency ranges in `pyproject.toml`. Commit the generated `uv.lock`
+so development and CI use the same resolved versions. To install with pip
+instead, run `python -m pip install .` from the project root. Normal app settings and
+pairing keys remain in `~/.config/android-tv-remote/`, outside the build tree.
 
 ---
 

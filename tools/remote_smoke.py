@@ -1,19 +1,20 @@
 import asyncio
 import logging
 import sys
+from pathlib import Path
 from androidtvremote2 import AndroidTVRemote
 
 logging.basicConfig(level=logging.DEBUG)
 logger = logging.getLogger(__name__)
 
 async def test_remote(ip_address):
-    cert_path = "cert_test.pem"
-    key_path = "key_test.pem"
+    keys = Path(__file__).resolve().parents[1] / "build" / "manual-pairing"
+    keys.mkdir(mode=0o700, parents=True, exist_ok=True)
     
     remote = AndroidTVRemote(
         client_name="Test Remote CLI",
-        certfile=cert_path,
-        keyfile=key_path,
+        certfile=str(keys / "cert_test.pem"),
+        keyfile=str(keys / "key_test.pem"),
         host=ip_address
     )
     
@@ -50,7 +51,7 @@ async def test_remote(ip_address):
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Usage: python test_cli.py <TV_IP>")
+        print("Usage: python tools/remote_smoke.py <TV_IP>")
         sys.exit(1)
     
     asyncio.run(test_remote(sys.argv[1]))

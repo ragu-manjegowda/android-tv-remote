@@ -9,8 +9,8 @@ from PyQt6.QtGui import QMouseEvent, QPalette, QWheelEvent
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QMessageBox, QPushButton
 
-from tv_remote_app import AndroidTVRemoteApp, create_application
-from ui_surfaces import DeviceDelegate, Surface
+from android_tv_remote.ui.app import AndroidTVRemoteApp
+from android_tv_remote.ui.surfaces import DeviceDelegate, Surface, create_application
 
 
 class FakeMouse(QObject):
@@ -44,13 +44,13 @@ class RemoteUiCase(unittest.TestCase):
 
     def setUp(self):
         for target in (
-            "tv_remote_app.DeviceDiscovery",
-            "tv_remote_app.AndroidTVRemoteApp.auto_connect_startup",
+            "android_tv_remote.ui.app.DeviceDiscovery",
+            "android_tv_remote.ui.app.AndroidTVRemoteApp.auto_connect_startup",
         ):
             patcher = patch(target)
             patcher.start()
             self.addCleanup(patcher.stop)
-        mouse_patch = patch("tv_remote_app.ShieldMouse", FakeMouse)
+        mouse_patch = patch("android_tv_remote.ui.app.ShieldMouse", FakeMouse)
         mouse_patch.start()
         self.addCleanup(mouse_patch.stop)
         self.window = AndroidTVRemoteApp()

@@ -5,7 +5,8 @@ import logging
 from pathlib import Path
 from typing import Optional, Callable
 from androidtvremote2 import AndroidTVRemote
-from config import cfg
+
+from android_tv_remote.core.config import cfg
 
 logger = logging.getLogger(__name__)
 

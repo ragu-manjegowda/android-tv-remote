@@ -9,11 +9,12 @@ permissions:
   contents: read
 
 env:
-  CI_PYTHON: '3.12.14'
+  UV_MANAGED_PYTHON: 'true'
+  UV_PROJECT_ENVIRONMENT: build/venv
 
 jobs:
   validate:
-    name: Validate / Python and shell syntax
+    name: Validate / Syntax and package build
     runs-on: ubuntu-latest
     container: archlinux:latest
     timeout-minutes: 10
@@ -25,10 +26,12 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Check Python sources and the installer
+      - name: Check sources and build distributions
         run: |
-          uv run --no-project --managed-python --python "$CI_PYTHON" python -m compileall -q .
-          bash -n install.sh
+          uv lock --check
+          uv run --no-project python -X pycache_prefix="$PWD/build/pycache" -m compileall -q src tests tools
+          bash -n scripts/install.sh
+          uv build --out-dir build/dist
 
   backend:
     name: Backend / ${{ matrix.suite.name }}
@@ -40,20 +43,18 @@ jobs:
       fail-fast: false
       matrix:
         suite:
-          - { name: Config and controller, target: test_suite }
-          - { name: Shield protocol, target: test_shield_mouse }
+          - { name: Config and controller, target: tests.test_controller }
+          - { name: Shield protocol, target: tests.test_shield_mouse }
     steps:
       - *bootstrap
       - *checkout
       - &dependencies
-        name: Install Python dependencies
-        run: |
-          uv venv --managed-python --python "$CI_PYTHON" .venv
-          uv pip install --python .venv/bin/python --strict -r requirements.txt
+        name: Install the package and its dependencies
+        run: uv sync --locked
       - name: Run backend suite
         env:
           TARGET: ${{ matrix.suite.target }}
-        run: .venv/bin/python -B -m unittest -v "$TARGET"
+        run: uv run --locked python -B -m unittest -v "$TARGET"
 
   desktop:
     name: Desktop UI / ${{ matrix.suite.name }}
@@ -65,9 +66,9 @@ jobs:
       fail-fast: false
       matrix:
         suite:
-          - { name: D-pad and trackpad input, target: test_remote_ui.TestRemoteInput }
-          - { name: Layout and appearance, target: test_remote_ui.TestRemoteLayout }
-          - { name: Devices and pairing, target: test_remote_ui.TestDevicesAndPairing }
+          - { name: D-pad and trackpad input, target: tests.test_remote_ui.TestRemoteInput }
+          - { name: Layout and appearance, target: tests.test_remote_ui.TestRemoteLayout }
+          - { name: Devices and pairing, target: tests.test_remote_ui.TestDevicesAndPairing }
     steps:
       - *bootstrap
       - *checkout
@@ -81,7 +82,7 @@ jobs:
           TARGET: ${{ matrix.suite.target }}
           QT_QPA_PLATFORM: xcb
           QT_QPA_PLATFORMTHEME: generic
-        run: xvfb-run -a -s '-screen 0 1920x1080x24 -nolisten tcp' .venv/bin/python -B -m unittest -v "$TARGET"
+        run: xvfb-run -a -s '-screen 0 1920x1080x24 -nolisten tcp' uv run --locked python -B -m unittest -v "$TARGET"
 
   summary:
     name: CI passed

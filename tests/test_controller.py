@@ -4,8 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, patch
 
-from android_tv_controller import AndroidTVController
-from config import Config
+from android_tv_remote.core.config import Config
+from android_tv_remote.core.controller import AndroidTVController
 
 
 class TestTVRemote(unittest.IsolatedAsyncioTestCase):
@@ -32,7 +32,7 @@ class TestTVRemote(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(Config().get("theme"), "light")
 
     async def test_controller_initialization(self):
-        with patch("android_tv_controller.cfg", self.config):
+        with patch("android_tv_remote.core.controller.cfg", self.config):
             controller = AndroidTVController()
         self.assertFalse(controller.is_connected)
         self.assertIsNone(controller.ip_address)

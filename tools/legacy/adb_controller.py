@@ -3,7 +3,7 @@ import logging
 # Licensed under the MIT License.
 import subprocess
 from typing import Optional, List
-from config import cfg
+from android_tv_remote.core.config import cfg
 
 logger = logging.getLogger(__name__)
 

@@ -3,7 +3,7 @@
 import subprocess
 import logging
 from typing import Optional
-from config import cfg
+from android_tv_remote.core.config import cfg
 
 logger = logging.getLogger(__name__)
 

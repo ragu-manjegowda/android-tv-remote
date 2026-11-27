@@ -6,6 +6,7 @@ __pycache__/
 .Python
 env/
 build/
+.venv
 develop-eggs/
 dist/
 downloads/
@@ -26,7 +27,6 @@ venv/
 *.pem
 *.json
 !android-tv-remote.desktop
-!requirements.txt
 !pyproject.toml
 
 # config folder artifacts (if user ran from source)
