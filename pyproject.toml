@@ -8,7 +8,7 @@ version = "1.0.0"
 authors = [
   { name="Rex Ackermann" },
 ]
-description = "A premium Android TV Remote application for Linux with touch support and screen mirroring."
+description = "An Android TV desktop remote with D-pad navigation and a trackpad for the TV cursor."
 readme = "README.md"
 requires-python = ">=3.8"
 classifiers = [
@@ -22,11 +22,11 @@ dependencies = [
     "androidtvremote2",
     "zeroconf",
     "cryptography",
-    "adbutils"
+    "protobuf>=4.25"
 ]
 
 [project.scripts]
 android-tv-remote = "tv_remote_app:main"
 
 [tool.setuptools]
-py-modules = ["tv_remote_app", "android_tv_controller", "device_discovery", "adb_controller", "scrcpy_manager", "touchpad_widget", "config"]
+py-modules = ["tv_remote_app", "android_tv_controller", "device_discovery", "adb_mouse", "shield_mouse", "shield_protocol", "touchpad_widget", "config"]

@@ -1,19 +1,24 @@
 # Android TV Remote for Desktop
 
+I maintain this project independently of [Rex Ackermann’s original Android TV Remote](https://github.com/rexackermann/android-tv-remote).
+I rewrote most of the desktop app for two things I wanted: a trackpad that can
+point, click, and scroll on NVIDIA Shield TV without ADB, and a Solarized
+interface that matches my Linux desktop in both light and dark mode.
+
 <div align="center">
   <img src="assets/preview_remote.png" alt="Android TV Remote Main UI" width="300" />
 </div>
 
 <div align="center">
-  <h3>A Premium, Touch-First Android TV Controller for Linux & Windows</h3>
+  <h3>A desktop remote for Android TV, with a native NVIDIA Shield trackpad</h3>
   
   <p>
     <a href="#installation"><strong>Explore the docs »</strong></a>
     <br />
     <br />
-    <a href="https://github.com/rexackermann/android-tv-remote/issues">Report Bug</a>
+    <a href="https://github.com/ragu-manjegowda/android-tv-remote/issues">Report Bug</a>
     ·
-    <a href="https://github.com/rexackermann/android-tv-remote/issues">Request Feature</a>
+    <a href="https://github.com/ragu-manjegowda/android-tv-remote/issues">Request Feature</a>
   </p>
 </div>
 
@@ -39,10 +44,9 @@
 ## ✨ Features
 
 *   **🚀 Zero-Config Connection**: Automatically finds Android TVs on your Wi-Fi using standard Google protocols.
-*   **🏎️ Physics-Based Touchpad**: A heavy, satisfying swipe experience with "Turbo" acceleration and kinetic inertia.
-*   **📜 Kinetic Scrolling**: Flick through lists on your TV with the same smooth physics as your smartphone.
+*   **Trackpad**: Slide to move the TV cursor freely, tap to click a link, or scroll with two fingers.
+*   **D-pad**: Use the separate arrows and OK button to navigate TV menus without a mouse.
 *   **⌨️ Real-Time Keyboard**: Type on your desktop keyboard and watch it appear instantly on the TV.
-*   **🖥️ Screen Mirroring**: Integrated low-latency casting (via Scrcpy) for viewing your TV on your monitor.
 *   **🌑 Premium Dark UI**: A modern, glass-morphic interface designed for OLED screens and late-night bingeing.
 
 ---
@@ -54,13 +58,13 @@
 The recommended way for Fedora, Ubuntu, Arch, and other Linux distros.
 
 1.  **Install System Dependencies**:
-    *   **Fedora**: `sudo dnf install python3-devel android-tools scrcpy`
-    *   **Ubuntu/Debian**: `sudo apt install python3-dev android-tools-adb scrcpy`
-    *   **Arch**: `sudo pacman -S python android-tools scrcpy`
+    *   **Fedora**: `sudo dnf install python3-devel`
+    *   **Ubuntu/Debian**: `sudo apt install python3-dev`
+    *   **Arch**: `sudo pacman -S python`
 
 2.  **Run the Installer**:
     ```bash
-    git clone https://github.com/rexackermann/android-tv-remote.git
+    git clone https://github.com/ragu-manjegowda/android-tv-remote.git
     cd android-tv-remote
     chmod +x install.sh
     sudo ./install.sh
@@ -78,7 +82,7 @@ Run the experience natively on Windows 10/11.
 1.  **Prerequisites (One-Line Setup)**:
     Open PowerShell as Administrator and run:
     ```powershell
-    winget install Python.Python.3.11 Git.Git Genymobile.Scrcpy
+    winget install Python.Python.3.11 Git.Git
     ```
     *(Restart your terminal after installation to update your PATH).*
 
@@ -87,7 +91,7 @@ Run the experience natively on Windows 10/11.
 
     ```powershell
     # Clone the repository
-    git clone https://github.com/rexackermann/android-tv-remote.git
+    git clone https://github.com/ragu-manjegowda/android-tv-remote.git
     cd android-tv-remote
 
     # Install Python dependencies
@@ -103,19 +107,44 @@ Run the experience natively on Windows 10/11.
 
 ## 🎮 Usage Guide
 
-### The Touchpad
-The bottom touchpad area is designed for power users.
-*   **Swipe**: Navigation (Up/Down/Left/Right).
-*   **Hold Direction**: Activates "Joystick" mode—the remote repeats the command.
-    *   *Pull Further* = Faster Repeat Speed (Acceleration).
-    *   *Reverse Direction* = Instant flip & reset.
-*   **Tap**: Select / OK.
-*   **Right Click**: Back.
+On Linux, the app uses the GTK 3 palette by default when Qt's GTK platform theme
+plugin is available. Set `QT_QPA_PLATFORMTHEME` before launching to override it.
+With Python 3.11 or later, it also uses colors from the matching
+`alacritty/themes/solarized_dark.toml` or `solarized_light.toml` in your config
+directory when present. The window uses the primary background, while cards use
+the adjacent Solarized base tone and their nested controls use the window tone.
 
-### Keyboard & Mirroring
-Go to the **Settings** tab to enable advanced features.
-*   **Enable Mirroring**: Starts a Scrcpy window embedded in the app (or separate, depending on OS).
-*   **Keyboard**: Just start typing! Ensure you are in a text field on the TV.
+### Trackpad
+> **Compatibility:** We have verified the trackpad only on NVIDIA Shield TV
+> using native PIN pairing. Other Android TV devices are untested. You can
+> leave **Network debugging** off when using the Shield trackpad.
+
+In **Remote → Navigation**, the D-pad, Back, Home, and Menu are on the left.
+The **Trackpad** on the right controls the TV cursor, not the selection
+highlight. On X11, click the pad once to take control (this first click does
+not click anything on the TV). Slide one finger on your laptop trackpad to
+move the cursor in any direction without holding a button. Tap or click to
+open a link, use two fingers to scroll, and press **Esc** to return control
+to the desktop. On Wayland, drag across the pad to move and tap to click.
+To use the separate **Left click** or **Right click** button below the pad on
+X11, press **Esc** first. The TV cursor stays where you left it.
+
+**NVIDIA Shield:** No ADB, Developer options, or Network debugging needed.
+Connect to the TV, select **Pair trackpad**, then enter the PIN displayed on
+the Shield. This one-time pairing is separate from Android TV Remote pairing.
+The app remembers the Shield and uses its native remote service over the LAN.
+To pair a replacement Shield at the same IP, first verify the TV, then use
+**Settings → Forget this Shield's trackpad pairing**.
+
+**Other Android TVs:** The D-pad, keyboard, and media buttons do not need ADB.
+If your TV does not offer the Shield service but supports Android's `hid`
+command, you can explicitly select the older mouse backend by setting
+`"trackpad_backend": "adb"` in `~/.config/android-tv-remote/config.json` and
+restarting the app. Only that optional backend needs the desktop `adb` tool,
+**Network debugging** enabled on the TV, and approval of the debugging prompt.
+
+### Keyboard
+Select a text field on the TV and type using the remote's keyboard input.
 
 ---
 
@@ -123,7 +152,6 @@ Go to the **Settings** tab to enable advanced features.
 
 *   **Device Not Found**: Ensure both PC and TV are on the same **Wi-Fi 2.4GHz/5GHz** network. Ethernet connections sometimes block multicast discovery.
 *   **Pairing Code Loop**: If the app keeps asking for a code, remove "Linux TV Remote" from your TV's *Settings -> Remotes & Accessories* menu and pair again.
-*   **Mirroring Black Screen**: You must enable **USB Debugging** (ADB) in your Android TV's Developer Options.
 
 ---
 

@@ -1,199 +1,164 @@
-from PyQt6.QtWidgets import QWidget, QLabel
-from PyQt6.QtCore import Qt, pyqtSignal, QPointF, QTimer
-from PyQt6.QtGui import QPainter, QBrush, QColor, QPen, QFont, QLinearGradient
-import time
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QCursor, QFont, QPainter, QPalette, QPen
+from PyQt6.QtWidgets import QApplication, QSizePolicy, QWidget
 
-class TouchpadWidget(QWidget):
-    """
-    A widget acting as a touchpad.
-    Emits signals for swipes, clicks, and navigation.
-    """
-    swipeSignal = pyqtSignal(str)  # UP, DOWN, LEFT, RIGHT
-    clickSignal = pyqtSignal()     # DPAD_CENTER
-    longClickSignal = pyqtSignal() # Long Press Action
-    backSignal = pyqtSignal()      # BACK button
-    
+
+class TrackpadWidget(QWidget):
+    mouseReport = pyqtSignal(int, int, int, int)
+
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(250, 180)
+        self.setMinimumSize(200, 140)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setAccessibleName("Trackpad")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        
-        self.last_pos = None
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.can_capture = QApplication.platformName() in {
+            "xcb",
+            "windows",
+            "cocoa",
+        }
+        self.captured = False
+        self.mouse_buttons = 0
+        self.scroll_remainder = 0
         self.press_pos = None
-        self.press_time = 0
-        self.direction_start_time = 0 # To reset acceleration on reversal
         self.is_dragging = False
-        self.long_press_triggered = False
-        
-        # UX Thresholds
-        self.swipe_threshold = 30
-        self.tap_timeout = 0.2  # Seconds
-        self.long_press_timeout = 350 # ms
-        
-        self.long_press_timer = QTimer(self)
-        self.long_press_timer.setSingleShot(True)
-        self.long_press_timer.timeout.connect(self._handle_long_press)
+        self.set_status("Connect to a TV to use the trackpad.")
 
-        self.repeat_timer = QTimer(self)
-        self.repeat_timer.timeout.connect(self._handle_repeat)
-        self.repeat_key = None
-
-    def _handle_long_press(self):
-        if not self.is_dragging:
-            self.long_press_triggered = True
-            self.longClickSignal.emit()
-            # Start repeating the click for long-press
-            self.repeat_key = "CLICK"
-            self.direction_start_time = time.time()
-            self.repeat_timer.start(100) # Fast repeat for OK
-
-    def _handle_repeat(self):
-        if self.repeat_key == "CLICK":
-            self.clickSignal.emit()
-        elif self.repeat_key:
-            # Multi-dimensional acceleration: Distance + Time (In Current Direction)
-            elapsed = time.time() - self.direction_start_time
-            # Distance factor from initial press
-            delta = self.last_pos - self.press_pos
-            dist = delta.manhattanLength()
-            
-            # Base interval from distance (Physics)
-            dist_interval = max(50, 350 - (dist * 3.0))
-            
-            # Add time-based acceleration (decay by ~125ms per second)
-            time_factor = elapsed * 125
-            final_interval = max(30, int(dist_interval - time_factor))
-            
-            self.repeat_timer.setInterval(final_interval)
-            self.swipeSignal.emit(self.repeat_key)
+    def set_status(self, message=None):
+        if message is not None:
+            self._release_pointer()
+        self.status = message
+        self.setEnabled(message is None)
+        self.update()
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        
-        # Draw background (Premium Glassmorphism)
-        gradient = QLinearGradient(0, 0, 0, self.height())
-        gradient.setColorAt(0, QColor("#1c2128"))
-        gradient.setColorAt(1, QColor("#0d1117"))
-        
-        painter.setBrush(QBrush(gradient))
-        painter.setPen(QPen(QColor("#30363d"), 1))
-        painter.drawRoundedRect(self.rect().adjusted(1,1,-1,-1), 16, 16)
-        
-        # Subtle Inner Glow/Border
-        painter.setPen(QPen(QColor(255, 255, 255, 10), 1))
-        painter.drawRoundedRect(self.rect().adjusted(2,2,-2,-2), 14, 14)
-        
-        # Draw "Touchpad" label in center
-        painter.setPen(QPen(QColor("#8b949e")))
+        palette = self.palette()
+        painter.setBrush(palette.brush(QPalette.ColorRole.Window))
+        painter.setPen(QPen(palette.color(QPalette.ColorRole.Mid), 1))
+        painter.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1), 16, 16)
+        painter.setPen(QPen(palette.color(QPalette.ColorRole.ButtonText)))
         font = painter.font()
         font.setFamily("Inter")
         font.setPointSize(10)
         font.setWeight(QFont.Weight.Medium)
         painter.setFont(font)
-        
-        # Center text with slight transparency
-        painter.setOpacity(0.7)
-        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, 
-                         "TOUCHPAD\nSwipe to Navigate • Tap to OK\nHold & Pull to Scroll")
-        painter.setOpacity(1.0)
+
+        if self.status is not None:
+            label = self.status
+        elif self.captured:
+            label = "Slide to move the TV cursor • Tap to click\nTwo fingers to scroll • Esc to release"
+        elif self.can_capture:
+            label = "Click here to control the TV cursor"
+        else:
+            label = "Drag to move the TV cursor\nTap to click • Two fingers to scroll"
+        painter.drawText(
+            self.rect().adjusted(12, 8, -12, -8),
+            Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+            label,
+        )
+
+    def _release_pointer(self):
+        if self.captured:
+            self.captured = False
+            self.setMouseTracking(False)
+            self.releaseMouse()
+            QCursor.setPos(self.capture_origin)
+            self.update()
+        if self.mouse_buttons:
+            self.mouse_buttons = 0
+            self.mouseReport.emit(0, 0, 0, 0)
+        self.press_pos = None
+        self.is_dragging = False
+        self.scroll_remainder = 0
+
+    def _mouse_button(self, button, pressed):
+        mask = {
+            Qt.MouseButton.LeftButton: 1,
+            Qt.MouseButton.RightButton: 2,
+            Qt.MouseButton.MiddleButton: 4,
+        }.get(button, 0)
+        buttons = self.mouse_buttons | mask if pressed else self.mouse_buttons & ~mask
+        if self.mouse_buttons != buttons:
+            self.mouse_buttons = buttons
+            self.mouseReport.emit(buttons, 0, 0, 0)
+
+    def click_button(self, button):
+        if self.isEnabled():
+            self._mouse_button(button, True)
+            self._mouse_button(button, False)
+
+    def keyPressEvent(self, event):
+        if self.captured and event.key() == Qt.Key.Key_Escape:
+            self._release_pointer()
+            event.accept()
+        else:
+            super().keyPressEvent(event)
+
+    def focusOutEvent(self, event):
+        self._release_pointer()
+        super().focusOutEvent(event)
+
+    def hideEvent(self, event):
+        self._release_pointer()
+        super().hideEvent(event)
+
+    def wheelEvent(self, event):
+        self.scroll_remainder += event.angleDelta().y()
+        steps = int(self.scroll_remainder / 120)
+        if steps:
+            self.scroll_remainder -= steps * 120
+            self.mouseReport.emit(self.mouse_buttons, 0, 0, steps)
+        event.accept()
 
     def mousePressEvent(self, event):
-        self.last_pos = event.pos()
-        self.press_pos = event.pos()
-        self.press_time = time.time()
-        self.direction_start_time = time.time()
-        self.is_dragging = False
-        self.long_press_triggered = False
-        self.repeat_key = None
-        self.repeat_timer.stop()
-        self.long_press_timer.start(self.long_press_timeout)
+        if self.captured:
+            self._mouse_button(event.button(), True)
+        elif self.can_capture:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self.capture_origin = self.last_pos = event.globalPosition().toPoint()
+                self.warp_target = None
+                self.captured = True
+                self.setFocus()
+                self.setMouseTracking(True)
+                self.grabMouse(QCursor(Qt.CursorShape.BlankCursor))
+                self.update()
+        else:
+            self.press_pos = self.last_pos = event.pos()
+            self.is_dragging = False
 
     def mouseMoveEvent(self, event):
-        if not self.last_pos:
-            return
-            
-        current_pos = event.pos()
-        delta_total = current_pos - self.press_pos
-        delta_instant = current_pos - self.last_pos
-        dist_total = delta_total.manhattanLength()
-        
-        if dist_total > 15:
-            self.is_dragging = True
-            self.long_press_timer.stop()
-            
-            # 1. Determine direction based on TOTAL delta from press_pos
-            new_key = None
-            if abs(delta_total.x()) > abs(delta_total.y()):
-                if abs(delta_total.x()) > self.swipe_threshold:
-                    new_key = "DPAD_RIGHT" if delta_total.x() > 0 else "DPAD_LEFT"
+        if self.captured:
+            position = event.globalPosition().toPoint()
+            if position == self.warp_target:
+                self.warp_target = None
             else:
-                if abs(delta_total.y()) > self.swipe_threshold:
-                    new_key = "DPAD_DOWN" if delta_total.y() > 0 else "DPAD_UP"
-            
-            # 2. Check for REVERSAL based on INSTANT movement
-            # If the user moves significantly in the opposite direction, we flip even if total delta is still original
-            if self.repeat_key and self.repeat_key != "CLICK":
-                reversal = False
-                if self.repeat_key == "DPAD_RIGHT" and delta_instant.x() < -10: reversal = True
-                if self.repeat_key == "DPAD_LEFT" and delta_instant.x() > 10: reversal = True
-                if self.repeat_key == "DPAD_UP" and delta_instant.y() > 10: reversal = True
-                if self.repeat_key == "DPAD_DOWN" and delta_instant.y() < -10: reversal = True
-                
-                if reversal:
-                    # Determine new direction from the instant push
-                    if abs(delta_instant.x()) > abs(delta_instant.y()):
-                        new_key = "DPAD_RIGHT" if delta_instant.x() > 0 else "DPAD_LEFT"
-                    else:
-                        new_key = "DPAD_DOWN" if delta_instant.y() > 0 else "DPAD_UP"
-            
-            if new_key:
-                # If direction flipped while holding, update it and reset acceleration
-                if new_key != self.repeat_key and self.repeat_key != "CLICK":
-                    self.repeat_key = new_key
-                    # Move the press_pos to current pos to reset distance-based physics
-                    self.press_pos = current_pos 
-                    self.direction_start_time = time.time() # RESET TIME ACCELERATION
-                    self.swipeSignal.emit(new_key)
-                    
-                # Ensure timer is running at baseline
-                if not self.repeat_timer.isActive():
-                    self.repeat_timer.start(250)
-        
-        self.last_pos = current_pos
+                delta = position - self.last_pos
+                if not delta.isNull():
+                    self.mouseReport.emit(self.mouse_buttons, delta.x(), delta.y(), 0)
+            self.last_pos = position
+            if self.warp_target is None and not self.rect().adjusted(
+                8, 8, -8, -8
+            ).contains(event.pos()):
+                self.warp_target = self.mapToGlobal(self.rect().center())
+                QCursor.setPos(self.warp_target)
+        elif self.press_pos is not None:
+            if (
+                self.is_dragging
+                or (event.pos() - self.press_pos).manhattanLength()
+                >= QApplication.startDragDistance()
+            ):
+                delta = event.pos() - self.last_pos
+                self.is_dragging = True
+                self.last_pos = event.pos()
+                self.mouseReport.emit(0, delta.x(), delta.y(), 0)
 
     def mouseReleaseEvent(self, event):
-        self.long_press_timer.stop()
-        had_repeat = self.repeat_timer.isActive() or self.repeat_key is not None
-        self.repeat_timer.stop()
-        
-        if self.long_press_triggered or had_repeat:
-            self.repeat_key = None
-            return
-
-        release_time = time.time()
-        release_pos = event.pos()
-        
-        delta_x = release_pos.x() - self.press_pos.x()
-        delta_y = release_pos.y() - self.press_pos.y()
-        
-        duration = release_time - self.press_time
-        
-        if duration < self.tap_timeout and abs(delta_x) < 10 and abs(delta_y) < 10:
-            if event.button() == Qt.MouseButton.LeftButton:
-                self.clickSignal.emit()
-            elif event.button() == Qt.MouseButton.RightButton:
-                self.backSignal.emit()
-            return
-            
-        # Fallback for quick flicks (Physics: rate = fast)
-        if abs(delta_x) > abs(delta_y):
-            if abs(delta_x) > self.swipe_threshold:
-                self.swipeSignal.emit("DPAD_RIGHT" if delta_x > 0 else "DPAD_LEFT")
-        else:
-            if abs(delta_y) > self.swipe_threshold:
-                self.swipeSignal.emit("DPAD_DOWN" if delta_y > 0 else "DPAD_UP")
-        
-        self.last_pos = None
-        self.repeat_key = None
-
+        if self.captured:
+            self._mouse_button(event.button(), False)
+        elif self.press_pos is not None:
+            if not self.is_dragging:
+                self.click_button(event.button())
+            self.press_pos = None
