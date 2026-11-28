@@ -42,6 +42,12 @@
         "click": [
             "Space"
         ],
+        "scroll_up": [
+            "Ctrl+B"
+        ],
+        "scroll_down": [
+            "Ctrl+F"
+        ],
         "type": [
             "I"
         ],

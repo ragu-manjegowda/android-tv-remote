@@ -102,6 +102,10 @@ To run just the controller tests, use `uv run --locked python -m unittest tests.
 On a headless Linux machine, prefix the test command with `xvfb-run -a`
 to exercise X11 pointer capture. Automated tests do not need a TV.
 
+When changing how shortcuts switch modes, update the transition table in
+`src/ui/input_state.py`. Its tests exercise the transitions without Qt; desktop
+tests check that the focus and mouse grab follow those transitions.
+
 | Path | Purpose |
 | --- | --- |
 | `src/core/` | Configuration, discovery, and Android TV control |
@@ -193,6 +197,7 @@ Menu, media keys, and Alt+F4 keep their local behavior.
 | H / J / K / L | D-pad left / down / up / right |
 | Ctrl+M or F2 | Enter pointer mode when the trackpad is ready |
 | H / J / K / L in pointer mode | Move the TV cursor; hold to repeat, or add Shift for 4× larger steps |
+| Ctrl+B / Ctrl+F in pointer mode | Scroll up / down one wheel notch; hold to keep scrolling |
 | Space in pointer mode | Left-click once |
 | Space in D-pad mode | Toggle TV play/pause once per press |
 | Ctrl+B or Page Up in D-pad mode | CH + (send Page Up to the TV) |
@@ -202,15 +207,21 @@ Menu, media keys, and Alt+F4 keep their local behavior.
 | `f` in D-pad mode | Send Android's [fullscreen key](https://developer.android.com/reference/android/view/KeyEvent#KEYCODE_FULLSCREEN) to the current TV app (Android 16 / API 36+); not all apps support it |
 | Ctrl+K / Ctrl+J | Volume down / up; Ctrl+H and Ctrl+L are unassigned |
 | m (no modifier) | Toggle mute |
-| I | Focus Keyboard input |
-| Esc or `Ctrl+[` | Leave typing or pointer mode; otherwise send TV Back |
-| Backspace | D-pad: send TV Back once per press. While typing: delete the preceding character. Unbound in pointer mode. |
+| I | Type in the focused TV field from D-pad or pointer mode |
+| Esc or `Ctrl+[` | While typing, return to the previous mode; from pointer mode, return to D-pad; from D-pad, send TV Back |
+| Backspace | Send TV Back once per press in D-pad or pointer mode without leaving the mode. While typing, delete the preceding character. |
 | Home | D-pad: open the Android TV home screen. Stays local in pointer mode and while typing. |
 | Arrow keys | Move the D-pad |
 | Enter / Return | TV OK |
 
-To type, select a text field **on the TV**, then press **I** or click
-**Keyboard input** on the desktop. Type or paste normally: the app forwards
+Pointer shortcuts are the same whether you enter with **Ctrl+M** / **F2** or click
+the trackpad to capture the desktop mouse. Capture also sends mouse motion to the TV.
+
+For example, click the TV browser’s address bar with the pointer, press **i**
+and type or paste the URL. Press **Esc** to resume the pointer without another
+click. If you started from D-pad mode instead, **Esc** returns to D-pad.
+
+You can also click **Keyboard input** on the desktop. The app forwards
 committed text at the TV cursor, not desktop key positions. The desktop
 input clears as it sends; use the TV field to see and edit the result.
 Left/Right move the TV caret, Backspace/Delete edit at the caret, and Enter
@@ -265,7 +276,12 @@ not logged at the default level.
 
 ## 📄 License & Privacy
 
-**MIT License** © 2025 **Rex Ackermann**
+Under the [MIT License](LICENSE):
+
+- Original project: © 2025 **Rex Ackermann**.
+- Fork contributions: © 2026 **Ragu Manjegowda** ([@ragu-manjegowda](https://github.com/ragu-manjegowda)), including the current gallery screenshots and bundled configuration.
+
+The bundled `qt-solarized` stylesheets retain [their original license](src/ui/themes/LICENSE).
 
 *   **Privacy First**: This application is strictly local. It communicates directly with your TV over LAN. No data is sent to the cloud.
 

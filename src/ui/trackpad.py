@@ -1,25 +1,37 @@
+# Copyright (c) 2025 Rex Ackermann. All rights reserved.
+# Modified by Ragu Manjegowda (@ragu-manjegowda).
+# Licensed under the MIT License.
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QCursor, QFont, QPainter, QPalette, QPen
 from PyQt6.QtWidgets import QApplication, QSizePolicy, QWidget
 
+from android_tv_remote.ui.input_state import InputEvent, InputState
 from android_tv_remote.ui.keymap import DIRECTIONS
 
 
 class TrackpadWidget(QWidget):
     mouseReport = pyqtSignal(int, int, int, int)
-    pointerModeChanged = pyqtSignal()
+    inputRequested = pyqtSignal(object, object)
 
-    def __init__(self, keymap, parent=None):
+    def __init__(self, keymap, session, parent=None):
         super().__init__(parent)
+        self.session = session
         escape = keymap.keys["escape"][0]
         click = keymap.keys["click"]
         moves = "/".join(next(iter(keymap.keys[name]), "—") for name in DIRECTIONS)
+        scroll = "/".join(
+            keymap.keys[name][0]
+            for name in ("scroll_up", "scroll_down")
+            if keymap.keys[name]
+        )
         self.capture_hint = (
             "Slide to move the TV cursor • Tap to click\n"
             f"Two fingers to scroll • {escape} to release"
         )
         self.pointer_hint = (
             f"{moves} to move\n"
+            + (f"{scroll} to scroll\n" if scroll else "")
             + (f"{click[0]} to click • " if click else "")
             + f"{escape} to leave"
         )
@@ -33,8 +45,6 @@ class TrackpadWidget(QWidget):
             "windows",
             "cocoa",
         }
-        self.captured = False
-        self.pointer_active = False
         self.mouse_buttons = 0
         self.scroll_remainder = 0
         self.press_pos = None
@@ -43,7 +53,8 @@ class TrackpadWidget(QWidget):
 
     def set_status(self, message=None):
         if message is not None:
-            self.leave_pointer()
+            self.scroll_remainder = 0
+            self.inputRequested.emit(InputEvent.POINTER_LOST, None)
         self.status = message
         self.setEnabled(message is None)
         self.update()
@@ -78,12 +89,13 @@ class TrackpadWidget(QWidget):
             label,
         )
 
-    def enter_pointer(self):
-        if self.isEnabled() and not self.pointer_active:
-            self.setFocus()
-            self.pointer_active = True
-            self.pointerModeChanged.emit()
-            self.update()
+    @property
+    def pointer_active(self):
+        return self.session.state.mode == "pointer"
+
+    @property
+    def captured(self):
+        return self.session.state is InputState.CAPTURED
 
     def move_by_key(self, horizontal, vertical, fast=False):
         if self.pointer_active:
@@ -92,23 +104,26 @@ class TrackpadWidget(QWidget):
                 self.mouse_buttons, horizontal * step, vertical * step, 0
             )
 
-    def leave_pointer(self):
-        if self.pointer_active:
-            self.pointer_active = False
-            self.pointerModeChanged.emit()
-            self.update()
-        if self.captured:
-            self.captured = False
+    def apply_transition(self, previous, capture_at):
+        if previous is InputState.CAPTURED and not self.captured:
             self.setMouseTracking(False)
             self.releaseMouse()
             QCursor.setPos(self.capture_origin)
-            self.update()
-        if self.mouse_buttons:
-            self.mouse_buttons = 0
-            self.mouseReport.emit(0, 0, 0, 0)
-        self.press_pos = None
-        self.is_dragging = False
-        self.scroll_remainder = 0
+        if previous.mode == "pointer" and not self.pointer_active:
+            if self.mouse_buttons:
+                self.mouse_buttons = 0
+                self.mouseReport.emit(0, 0, 0, 0)
+            self.press_pos = None
+            self.is_dragging = False
+            self.scroll_remainder = 0
+        if self.captured and previous is not InputState.CAPTURED:
+            self.capture_origin = self.last_pos = (
+                QCursor.pos() if capture_at is None else capture_at
+            )
+            self.warp_target = None
+            self.setMouseTracking(True)
+            self.grabMouse(QCursor(Qt.CursorShape.BlankCursor))
+        self.update()
 
     def _mouse_button(self, button, pressed):
         mask = {
@@ -126,20 +141,15 @@ class TrackpadWidget(QWidget):
             self._mouse_button(button, True)
             self._mouse_button(button, False)
 
-    def focusOutEvent(self, event):
-        self.leave_pointer()
-        super().focusOutEvent(event)
-
-    def hideEvent(self, event):
-        self.leave_pointer()
-        super().hideEvent(event)
+    def scroll_wheel(self, steps):
+        self.mouseReport.emit(self.mouse_buttons, 0, 0, steps)
 
     def wheelEvent(self, event):
         self.scroll_remainder += event.angleDelta().y()
         steps = int(self.scroll_remainder / 120)
         if steps:
             self.scroll_remainder -= steps * 120
-            self.mouseReport.emit(self.mouse_buttons, 0, 0, steps)
+            self.scroll_wheel(steps)
         event.accept()
 
     def mousePressEvent(self, event):
@@ -147,15 +157,11 @@ class TrackpadWidget(QWidget):
             self._mouse_button(event.button(), True)
         elif self.can_capture:
             if event.button() == Qt.MouseButton.LeftButton:
-                self.capture_origin = self.last_pos = event.globalPosition().toPoint()
-                self.warp_target = None
-                self.captured = True
-                self.enter_pointer()
-                self.setMouseTracking(True)
-                self.grabMouse(QCursor(Qt.CursorShape.BlankCursor))
-                self.update()
+                self.inputRequested.emit(
+                    InputEvent.CAPTURE, event.globalPosition().toPoint()
+                )
         else:
-            self.enter_pointer()
+            self.inputRequested.emit(InputEvent.POINTER, None)
             self.press_pos = self.last_pos = event.pos()
             self.is_dragging = False
 

@@ -1,3 +1,7 @@
+# Copyright (c) 2025 Rex Ackermann. All rights reserved.
+# Modified by Ragu Manjegowda (@ragu-manjegowda).
+# Licensed under the MIT License.
+
 import asyncio
 import json
 import unittest
@@ -152,6 +156,18 @@ class TestTVRemote(unittest.IsolatedAsyncioTestCase):
         controller.client = client
         controller.is_connected = True
         return controller, receive, transport
+
+    async def test_port_probe_closes_its_writer(self):
+        writer = Mock(spec=asyncio.StreamWriter)
+        with patch("asyncio.open_connection", return_value=(None, writer)):
+            self.assertTrue(await AndroidTVController()._check_port("127.0.0.1", 6466))
+        writer.close.assert_called_once_with()
+        writer.wait_closed.assert_awaited_once_with()
+
+    async def test_port_probe_propagates_shutdown_cancellation(self):
+        with patch("asyncio.open_connection", side_effect=asyncio.CancelledError):
+            with self.assertRaises(asyncio.CancelledError):
+                await AndroidTVController()._check_port("127.0.0.1", 6466)
 
     def sent_message(self, transport):
         frame = b"".join(args[0] for args, kwargs in transport.write.call_args_list)

@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ragu Manjegowda (@ragu-manjegowda).
+# Licensed under the MIT License.
+
 import logging
 
 from android_tv_remote.core.logging import app_logging

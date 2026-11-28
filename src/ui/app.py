@@ -1,4 +1,5 @@
 # Copyright (c) 2025 Rex Ackermann. All rights reserved.
+# Modified by Ragu Manjegowda (@ragu-manjegowda).
 # Licensed under the MIT License.
 import sys
 import time
@@ -28,6 +29,11 @@ from android_tv_remote.backends.shield_mouse import ShieldMouse
 from android_tv_remote.core.config import cfg
 from android_tv_remote.core.controller import AndroidTVController
 from android_tv_remote.core.discovery import DeviceDiscovery
+from android_tv_remote.ui.input_state import (
+    InputEffect,
+    InputEvent,
+    InputSession,
+)
 from android_tv_remote.ui.keyboard import TVKeyboard
 from android_tv_remote.ui.keymap import DIRECTIONS, Keymap
 from android_tv_remote.ui.surfaces import (
@@ -108,6 +114,7 @@ class AndroidTVRemoteApp(QMainWindow):
         # Controllers
         self.tv_controller = AndroidTVController()
         self.keymap = Keymap(cfg)
+        self.input_session = InputSession()
         self.pointer_client = None
         self.shield_ports = {}
         self.discovery = DeviceDiscovery(self.on_device_found, self.on_device_lost)
@@ -123,6 +130,19 @@ class AndroidTVRemoteApp(QMainWindow):
 
         self.setup_ui()
         self.setup_callbacks()
+        self._mode_views = {
+            "dpad": ("D-pad mode", self.remote_scroll),
+            "pointer": ("Pointer mode", self.trackpad),
+            "typing": ("Typing mode", self.txt_input),
+        }
+        self._input_notifications = {
+            (self.txt_input, QEvent.Type.FocusIn): InputEvent.EDITOR_FOCUS,
+            (self.txt_input, QEvent.Type.FocusOut): InputEvent.EDITOR_BLUR,
+            (self.trackpad, QEvent.Type.FocusOut): InputEvent.POINTER_BLUR,
+            (self.trackpad, QEvent.Type.Hide): InputEvent.POINTER_LOST,
+            (self.remote_scroll, QEvent.Type.Hide): InputEvent.RESET,
+            (self, QEvent.Type.WindowDeactivate): InputEvent.RESET,
+        }
         for widget in (
             self,
             self.tabs,
@@ -131,14 +151,14 @@ class AndroidTVRemoteApp(QMainWindow):
             *self.remote_scroll.findChildren(QWidget),
         ):
             widget.installEventFilter(self)
-        QApplication.instance().focusChanged.connect(self._sync_input_mode)
-        self.trackpad.pointerModeChanged.connect(self._sync_input_mode)
 
         # Start Discovery
         self.discovery.start_discovery()
 
-        # Use singleShot to ensure UI is ready before auto-connect
-        QTimer.singleShot(100, self.auto_connect_startup)
+        self.startup_timer = QTimer(self)
+        self.startup_timer.setSingleShot(True)
+        self.startup_timer.timeout.connect(self.auto_connect_startup)
+        self.startup_timer.start(100)
 
     def auto_connect_startup(self):
         last_ip = cfg.get("last_connected_device_ip")
@@ -262,7 +282,9 @@ class AndroidTVRemoteApp(QMainWindow):
             lambda text: self.tv_controller.send_text(text)
         )
         self.txt_input.tvKey.connect(lambda key: self.tv_controller.send_key(key))
-        self.txt_input.finishedTyping.connect(self.remote_scroll.setFocus)
+        self.txt_input.finishedTyping.connect(
+            lambda: self._input_event(InputEvent.FINISH_TYPING)
+        )
         keyboard.body.addWidget(self.txt_input)
         controls.addWidget(keyboard)
         controls.addWidget(self._build_shortcuts_card())
@@ -300,19 +322,23 @@ class AndroidTVRemoteApp(QMainWindow):
             f"{caption}  ·  {bindings}" if bindings else caption
         )
         if visible:
-            self.trackpad.leave_pointer()
+            self._input_event(InputEvent.RESET)
             self.shortcuts_toggle.setFocus()
             self.remote_scroll.ensureWidgetVisible(self.shortcuts_toggle)
 
-    def _sync_input_mode(self):
-        mode = (
-            "Typing"
-            if self.txt_input.hasFocus()
-            else "Pointer"
-            if self.trackpad.pointer_active
-            else "D-pad"
-        )
-        self.input_mode.setText(f"{mode} mode")
+    def _input_event(self, event, capture_at=None):
+        previous, current, effect = self.input_session.dispatch(event)
+        if effect is InputEffect.TV_BACK:
+            self.tv_controller.send_key("BACK")
+        if previous is current:
+            return
+        self.trackpad.apply_transition(previous, capture_at)
+        caption, target = self._mode_views[current.mode]
+        self.input_mode.setText(caption)
+        if effect is InputEffect.FOCUS_MODE:
+            if target is not self.remote_scroll:
+                self.remote_scroll.ensureWidgetVisible(target)
+            target.setFocus()
 
     def _key_button(self, text, key, name, long_key=None, repeat=False):
         button = LongPressButton(text) if long_key or repeat else QPushButton(text)
@@ -378,7 +404,8 @@ class AndroidTVRemoteApp(QMainWindow):
 
     def _build_trackpad_card(self):
         card = Surface("Trackpad", "card")
-        self.trackpad = TrackpadWidget(self.keymap)
+        self.trackpad = TrackpadWidget(self.keymap, self.input_session)
+        self.trackpad.inputRequested.connect(self._input_event)
         card.body.addWidget(self.trackpad, 1)
         self.trackpad_buttons = QWidget()
         button_row = QHBoxLayout(self.trackpad_buttons)
@@ -659,6 +686,7 @@ class AndroidTVRemoteApp(QMainWindow):
             self._connect_trackpad()
 
     def handle_disconnected(self):
+        self._input_event(InputEvent.RESET)
         self._disconnect_trackpad()
         self._enable_remote(False)
         self.update_status("No TV connected")
@@ -683,10 +711,14 @@ class AndroidTVRemoteApp(QMainWindow):
         self.trackpad_buttons.setEnabled(False)
         self.trackpad_retry.hide()
         if self.pointer_client is not None:
-            self.trackpad.mouseReport.disconnect(self.pointer_client.report)
-            self.pointer_client.close()
-            self.pointer_client.deleteLater()
+            client = self.pointer_client
             self.pointer_client = None
+            self.trackpad.mouseReport.disconnect(client.report)
+            task = client.close()
+            if task is None or task.done():
+                client.deleteLater()
+            else:
+                task.add_done_callback(lambda _: client.deleteLater())
 
     def _connect_trackpad(self):
         host = self.tv_controller.ip_address
@@ -874,9 +906,14 @@ class AndroidTVRemoteApp(QMainWindow):
         self.status_label.setText(msg)
 
     def eventFilter(self, watched, event):
+        kind = event.type()
+        if kind != QEvent.Type.KeyPress:
+            notification = self._input_notifications.get((watched, kind))
+            if notification is not None:
+                self._input_event(notification)
+            return super().eventFilter(watched, event)
         if (
-            event.type() != QEvent.Type.KeyPress
-            or self.tabs.currentWidget() is not self.remote_scroll
+            self.tabs.currentWidget() is not self.remote_scroll
             or self.trackpad_pin_row.isVisible()
             or isinstance(watched, QLineEdit)
             or isinstance(self.focusWidget(), QLineEdit)
@@ -884,7 +921,7 @@ class AndroidTVRemoteApp(QMainWindow):
             or QApplication.activePopupWidget()
         ):
             return super().eventFilter(watched, event)
-        mode = "pointer" if self.trackpad.pointer_active else "dpad"
+        mode = self.input_session.state.mode
         action = self.keymap.action(event, mode)
         if not action or (action != "help" and not self.txt_input.isEnabled()):
             return super().eventFilter(watched, event)
@@ -909,21 +946,17 @@ class AndroidTVRemoteApp(QMainWindow):
             self.shortcuts_toggle.toggle()
         elif action == "pointer":
             if self.trackpad.isEnabled():
-                self.trackpad.enter_pointer()
-                self.remote_scroll.ensureWidgetVisible(self.trackpad)
+                self._input_event(InputEvent.POINTER)
             else:
                 self._notice("Pointer unavailable. Check the Trackpad card.")
         elif action == "type":
-            self.txt_input.setFocus()
-            self.remote_scroll.ensureWidgetVisible(self.txt_input)
+            self._input_event(InputEvent.TYPE)
         elif action == "escape":
-            if self.trackpad.pointer_active:
-                self.trackpad.leave_pointer()
-                self.remote_scroll.setFocus()
-            else:
-                self.tv_controller.send_key("BACK")
+            self._input_event(InputEvent.ESCAPE)
         elif action == "click":
             self.trackpad.click_button(Qt.MouseButton.LeftButton)
+        elif action in ("scroll_up", "scroll_down"):
+            self.trackpad.scroll_wheel(1 if action == "scroll_up" else -1)
         elif direction in DIRECTIONS:
             key, horizontal, vertical = DIRECTIONS[direction]
             if self.trackpad.pointer_active:
@@ -935,11 +968,21 @@ class AndroidTVRemoteApp(QMainWindow):
         event.accept()
         return True
 
-    def closeEvent(self, event):
-        self._disconnect_trackpad()
-        self.discovery.stop_discovery()
-        asyncio.create_task(self.tv_controller.disconnect())
-        event.accept()
+
+async def _shutdown(window):
+    """Drain the application's dedicated event loop while its Qt objects are alive."""
+    window.startup_timer.stop()
+    window.discovery.stop_discovery()
+    window._disconnect_trackpad()
+    pending = asyncio.all_tasks() - {asyncio.current_task()}
+    for task in pending:
+        if not task.cancelling():
+            task.cancel()
+    if pending:
+        for result in await asyncio.gather(*pending, return_exceptions=True):
+            if isinstance(result, Exception):
+                logger.error("Background task failed during shutdown", exc_info=result)
+    await window.tv_controller.disconnect()
 
 
 def main():
@@ -948,8 +991,13 @@ def main():
     loop = qasync.QEventLoop(app)
     asyncio.set_event_loop(loop)
 
-    window = AndroidTVRemoteApp()
-    window.show()
-
-    with loop:
-        loop.run_forever()
+    try:
+        with loop:
+            window = AndroidTVRemoteApp()
+            window.show()
+            try:
+                loop.run_forever()
+            finally:
+                loop.run_until_complete(_shutdown(window))
+    finally:
+        asyncio.set_event_loop(None)

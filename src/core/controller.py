@@ -1,4 +1,5 @@
 # Copyright (c) 2025 Rex Ackermann. All rights reserved.
+# Modified by Ragu Manjegowda (@ragu-manjegowda).
 # Licensed under the MIT License.
 import asyncio
 import logging
@@ -246,9 +247,11 @@ class AndroidTVController:
         """Check if a TCP port is open."""
         try:
             conn = asyncio.open_connection(host, port)
-            await asyncio.wait_for(conn, timeout=timeout)
+            _, writer = await asyncio.wait_for(conn, timeout=timeout)
+            writer.close()
+            await writer.wait_closed()
             return True
-        except:
+        except (OSError, asyncio.TimeoutError):
             return False
 
     def stop_voice(self):

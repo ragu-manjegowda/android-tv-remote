@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ragu Manjegowda (@ragu-manjegowda).
+# Licensed under the MIT License.
+
 import asyncio
 
 from google.protobuf import descriptor_pb2, descriptor_pool, message_factory

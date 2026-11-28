@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ragu Manjegowda (@ragu-manjegowda).
+# Licensed under the MIT License.
+
 import os
 from pathlib import Path
 

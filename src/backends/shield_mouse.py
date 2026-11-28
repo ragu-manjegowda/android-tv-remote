@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ragu Manjegowda (@ragu-manjegowda).
+# Licensed under the MIT License.
+
 import asyncio
 import hashlib
 import ipaddress
@@ -216,9 +219,14 @@ class ShieldMouse(QObject):
             self.writer = None
 
     def close(self):
-        if self.task is not None and not self.task.done():
+        if (
+            self.task is not None
+            and not self.task.done()
+            and not self.task.cancelling()
+        ):
             self.task.cancel()
         self._close_socket()
+        return self.task
 
     def _send(self, data):
         try:

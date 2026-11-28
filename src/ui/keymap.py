@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ragu Manjegowda (@ragu-manjegowda).
+# Licensed under the MIT License.
+
 import logging
 
 from PyQt6.QtCore import QKeyCombination, Qt
@@ -19,9 +22,14 @@ _GROUPS = (
     (tuple(f"fast_{name}" for name in DIRECTIONS), "Pointer: move 4× farther"),
     (("media_play_pause",), "D-pad: play / pause"),
     (("click",), "Pointer: left click"),
-    (("type",), "Type or paste into the TV’s focused field"),
-    (("escape",), "Leave pointer or typing mode; otherwise TV Back"),
-    (("back",), "D-pad: TV Back"),
+    (("scroll_up",), "Pointer: scroll up"),
+    (("scroll_down",), "Pointer: scroll down"),
+    (("type",), "D-pad or pointer: type into the focused TV field"),
+    (
+        ("escape",),
+        "Typing: return to previous mode; pointer: leave; D-pad: TV Back",
+    ),
+    (("back",), "D-pad or pointer: TV Back"),
     (("home",), "D-pad: TV Home"),
     (("page_up",), "D-pad: CH + (page up)"),
     (("page_down",), "D-pad: CH − (page down)"),
@@ -39,10 +47,9 @@ _GROUPS = (
 
 
 def _modes(action):
-    if action == "click" or action.startswith("fast_"):
+    if action in ("click", "scroll_up", "scroll_down") or action.startswith("fast_"):
         return ("pointer",)
     if action in (
-        "back",
         "bookmark",
         "fullscreen",
         "home",

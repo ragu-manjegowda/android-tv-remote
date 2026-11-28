@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ragu Manjegowda (@ragu-manjegowda).
+# Licensed under the MIT License.
+
 import asyncio
 import os
 import sys
@@ -44,7 +47,7 @@ class FakeMouse(QObject):
         self.record = Mock()
         self.record.is_file.return_value = True
         self.start = Mock()
-        self.close = Mock()
+        self.close = Mock(return_value=None)
         self.report = Mock()
         self.request_pairing = Mock()
         self.submit_pin = Mock()
@@ -151,7 +154,9 @@ class TestRemoteInput(RemoteUiCase):
         )
         self.controller.send_text.assert_called_once_with(" ")
 
-    def test_backspace_sends_back_only_in_dpad_mode(self):
+    def test_backspace_sends_back_in_dpad_and_pointer_but_edits_while_typing(
+        self,
+    ):
         self.focus_remote()
         keys = Qt.Key
         self.press(keys.Key_Backspace)
@@ -161,14 +166,29 @@ class TestRemoteInput(RemoteUiCase):
 
         self.press(keys.Key_F2)
         self.press(keys.Key_Backspace)
+        self.repeat(keys.Key_Backspace)
         self.assertTrue(self.pad.pointer_active)
-        self.controller.send_key.assert_not_called()
+        self.assertFalse(self.pad.captured)
+        self.controller.send_key.assert_called_once_with("BACK")
+        self.controller.send_key.reset_mock()
 
-        self.press(keys.Key_Escape)
         self.press(keys.Key_I)
         self.press(keys.Key_Backspace)
         self.assertTrue(self.window.txt_input.hasFocus())
         self.controller.send_key.assert_called_once_with("DEL")
+
+    def test_backspace_sends_back_without_releasing_mouse_capture(self):
+        if not self.pad.can_capture:
+            self.skipTest("Run under X11 or Xvfb to test pointer capture")
+        self.focus_remote()
+        QTest.mouseClick(
+            self.pad, Qt.MouseButton.LeftButton, pos=self.pad.rect().center()
+        )
+        self.press(Qt.Key.Key_Backspace)
+        self.repeat(Qt.Key.Key_Backspace)
+        self.controller.send_key.assert_called_once_with("BACK")
+        self.assertTrue(self.pad.captured)
+        self.assertIs(self.pad.mouseGrabber(), self.pad)
 
     def test_home_sends_tv_home_once_only_in_dpad_mode(self):
         self.focus_remote()
@@ -187,7 +207,7 @@ class TestRemoteInput(RemoteUiCase):
         self.press(keys.Key_Home)
         self.controller.send_key.assert_not_called()
 
-    def test_paging_and_search_are_dpad_shortcuts(self):
+    def test_paging_scrolling_and_search_follow_input_mode(self):
         self.focus_remote()
         self.controller.send_text = Mock()
         keys = Qt.Key
@@ -206,16 +226,25 @@ class TestRemoteInput(RemoteUiCase):
             self.controller.send_key.call_args_list,
             [call("PAGE_UP")] * 2 + [call("PAGE_DOWN")] * 2 + [call("SEARCH")],
         )
+        self.mouse.report.assert_not_called()
         self.controller.send_key.reset_mock()
 
         self.press(keys.Key_F2)
         for key, modifier in chords:
             self.press(key, modifier)
         self.assertTrue(self.pad.pointer_active)
+        self.repeat(keys.Key_B, modifiers.ControlModifier)
+        self.repeat(keys.Key_F, modifiers.ControlModifier)
+        self.assertEqual(
+            self.mouse.report.call_args_list,
+            [call(0, 0, 0, 1), call(0, 0, 0, -1)] * 2,
+        )
+        self.mouse.report.reset_mock()
         self.press(keys.Key_Escape)
         self.press(keys.Key_I)
         for key, modifier in chords:
             self.press(key, modifier)
+        self.mouse.report.assert_not_called()
         self.controller.send_key.assert_not_called()
         self.controller.send_text.assert_called_once_with("/")
 
@@ -266,6 +295,8 @@ class TestRemoteInput(RemoteUiCase):
             | {
                 "media_play_pause": ["P"],
                 "click": ["C"],
+                "scroll_up": ["U"],
+                "scroll_down": [],
                 "help": ["F6"],
                 "left": ["A"],
                 "escape": ["F8"],
@@ -283,6 +314,9 @@ class TestRemoteInput(RemoteUiCase):
         self.press(keys.Key_P)
         self.press(keys.Key_A)
         self.press(keys.Key_C)
+        self.press(keys.Key_U)
+        self.press(keys.Key_B, Qt.KeyboardModifier.ControlModifier)
+        self.press(keys.Key_F, Qt.KeyboardModifier.ControlModifier)
         self.press(keys.Key_F8)
         self.press(keys.Key_I)
         self.press(keys.Key_Escape)
@@ -300,6 +334,9 @@ class TestRemoteInput(RemoteUiCase):
         ]
         self.assertIn("P", labels)
         self.assertIn("C", labels)
+        self.assertIn("U", labels)
+        self.assertNotIn("Pointer: scroll down", labels)
+        self.assertIn("U to scroll", self.pad.pointer_hint)
         self.assertNotIn("Toggle mute", labels)
         self.assertIn("F6", self.window.shortcuts_toggle.text())
         self.assertIn("F8", self.pad.capture_hint)
@@ -309,7 +346,12 @@ class TestRemoteInput(RemoteUiCase):
         )
         self.assertEqual(
             self.mouse.report.call_args_list,
-            [call(0, -12, 0, 0), call(1, 0, 0, 0), call(0, 0, 0, 0)],
+            [
+                call(0, -12, 0, 0),
+                call(1, 0, 0, 0),
+                call(0, 0, 0, 0),
+                call(0, 0, 0, 1),
+            ],
         )
 
     def test_invalid_keymaps_do_not_overwrite_edits(self):
@@ -579,6 +621,99 @@ class TestRemoteInput(RemoteUiCase):
                 call("DPAD_CENTER"),
             ],
         )
+
+    def test_typing_restores_captured_mouse_without_another_click(self):
+        if not self.pad.can_capture:
+            self.skipTest("Run under X11 or Xvfb to test pointer capture")
+        self.focus_remote()
+        self.controller.send_text = Mock()
+        keys = Qt.Key
+        for _ in range(2):
+            QTest.mouseClick(
+                self.pad,
+                Qt.MouseButton.LeftButton,
+                pos=self.pad.rect().center(),
+            )
+        self.assertIs(self.pad.mouseGrabber(), self.pad)
+        self.press(keys.Key_I)
+        self.assertTrue(self.window.txt_input.hasFocus())
+        self.assertFalse(self.pad.pointer_active)
+        self.assertIsNone(self.pad.mouseGrabber())
+        QTest.keyClicks(self.window.txt_input, "tv.test")
+        self.press(keys.Key_Escape)
+        self.repeat(keys.Key_Escape)
+        self.assertEqual(self.window.input_mode.text(), "Pointer mode")
+        self.assertIs(self.pad.mouseGrabber(), self.pad)
+        self.move(self.pad.mapFromGlobal(self.pad.last_pos) + QPoint(5, -3))
+        self.assertEqual(
+            self.mouse.report.call_args_list,
+            [call(1, 0, 0, 0), call(0, 0, 0, 0), call(0, 5, -3, 0)],
+        )
+        self.assertEqual(
+            self.controller.send_text.call_args_list,
+            [call(char) for char in "tv.test"],
+        )
+        self.controller.send_key.assert_not_called()
+
+    def test_typing_restores_keyboard_pointer_without_grabbing_mouse(self):
+        self.focus_remote()
+        keys = Qt.Key
+        self.press(keys.Key_F2)
+        self.press(keys.Key_I)
+        self.press(keys.Key_BracketLeft, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(self.window.input_mode.text(), "Pointer mode")
+        self.assertIsNone(self.pad.mouseGrabber())
+        self.press(keys.Key_H)
+        self.mouse.report.assert_called_once_with(0, -12, 0, 0)
+        self.press(keys.Key_Escape)
+        self.assertEqual(self.window.input_mode.text(), "D-pad mode")
+        self.controller.send_key.assert_not_called()
+
+    def test_interrupted_typing_does_not_restore_pointer(self):
+        self.focus_remote()
+        keys = Qt.Key
+        for interruption in ("focus change", "trackpad reconnect"):
+            with self.subTest(interruption=interruption):
+                self.press(keys.Key_F2)
+                self.press(keys.Key_I)
+                if interruption == "focus change":
+                    self.window.remote_scroll.setFocus()
+                    self.window.txt_input.setFocus()
+                else:
+                    self.mouse.failed.emit("Disconnected")
+                    self.mouse.ready.emit()
+                self.press(keys.Key_Escape)
+                self.assertEqual(self.window.input_mode.text(), "D-pad mode")
+                self.controller.send_key.assert_not_called()
+
+    def test_window_deactivation_releases_capture_and_held_button(self):
+        if not self.pad.can_capture:
+            self.skipTest("Run under X11 or Xvfb to test pointer capture")
+        self.focus_remote()
+        origin = self.pad.rect().center()
+        QTest.mouseClick(self.pad, Qt.MouseButton.LeftButton, pos=origin)
+        QTest.mousePress(self.pad, Qt.MouseButton.LeftButton, pos=origin)
+        QApplication.sendEvent(self.window, QEvent(QEvent.Type.WindowDeactivate))
+        QTest.mouseRelease(self.pad, Qt.MouseButton.LeftButton, pos=origin)
+        self.assertIsNone(self.pad.mouseGrabber())
+        self.assertEqual(self.window.input_mode.text(), "D-pad mode")
+        self.assertEqual(
+            self.mouse.report.call_args_list,
+            [call(1, 0, 0, 0), call(0, 0, 0, 0)],
+        )
+        self.controller.send_key.assert_not_called()
+
+    def test_leaving_remote_tab_during_typing_discards_pointer_return(self):
+        self.focus_remote()
+        self.press(Qt.Key.Key_F2)
+        self.press(Qt.Key.Key_I)
+        self.window.tabs.setCurrentWidget(self.window.settings_tab)
+        self.assertEqual(self.window.input_mode.text(), "D-pad mode")
+        self.window.tabs.setCurrentWidget(self.window.remote_scroll)
+        self.window.txt_input.setFocus()
+        self.press(Qt.Key.Key_Escape)
+        self.assertEqual(self.window.input_mode.text(), "D-pad mode")
+        self.controller.send_key.assert_not_called()
 
     def test_shortcuts_are_scoped_to_remote_and_not_pairing(self):
         self.focus_remote()

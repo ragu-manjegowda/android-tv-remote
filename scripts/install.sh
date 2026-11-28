@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Copyright (c) 2025 Rex Ackermann. All rights reserved.
+# Modified by Ragu Manjegowda (@ragu-manjegowda).
+# Licensed under the MIT License.
+
 set -euo pipefail
 
 if (( EUID != 0 )); then

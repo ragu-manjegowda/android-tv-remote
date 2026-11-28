@@ -1,3 +1,7 @@
+# Copyright (c) 2025 Rex Ackermann. All rights reserved.
+# Modified by Ragu Manjegowda (@ragu-manjegowda).
+# Licensed under the MIT License.
+
 import asyncio
 import logging
 import sys
@@ -7,24 +11,25 @@ from androidtvremote2 import AndroidTVRemote
 logging.basicConfig(level=logging.DEBUG)
 logger = logging.getLogger(__name__)
 
+
 async def test_remote(ip_address):
     keys = Path(__file__).resolve().parents[1] / "build" / "manual-pairing"
     keys.mkdir(mode=0o700, parents=True, exist_ok=True)
-    
+
     remote = AndroidTVRemote(
         client_name="Test Remote CLI",
         certfile=str(keys / "cert_test.pem"),
         keyfile=str(keys / "key_test.pem"),
-        host=ip_address
+        host=ip_address,
     )
-    
+
     await remote.async_generate_cert_if_missing()
-    
+
     def on_available(is_available):
         print(f"\n[STATUS] Device available: {is_available}")
 
     remote.add_is_available_updated_callback(on_available)
-    
+
     print(f"Connecting to {ip_address}...")
     try:
         await remote.async_connect()
@@ -38,20 +43,28 @@ async def test_remote(ip_address):
 
     print("\nConnected! Testing keys in 2 seconds...")
     await asyncio.sleep(2)
-    
-    test_keys = ["HOME", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "BACK"]
-    
+
+    test_keys = [
+        "HOME",
+        "DPAD_UP",
+        "DPAD_DOWN",
+        "DPAD_LEFT",
+        "DPAD_RIGHT",
+        "BACK",
+    ]
+
     for key in test_keys:
         print(f"Sending key: {key}")
         remote.send_key_command(key, "SHORT")
         await asyncio.sleep(1)
-        
+
     print("\nTest complete. Disconnecting...")
     remote.disconnect()
+
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         print("Usage: python tools/remote_smoke.py <TV_IP>")
         sys.exit(1)
-    
+
     asyncio.run(test_remote(sys.argv[1]))
