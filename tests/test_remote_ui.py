@@ -9,17 +9,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, Mock, call, patch
 
-from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, Qt, pyqtSignal
-from PyQt6.QtGui import (
-    QInputMethodEvent,
-    QKeyEvent,
-    QMouseEvent,
-    QPalette,
-    QWheelEvent,
-)
-from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton
-
 from android_tv_remote.core.config import Config
 from android_tv_remote.ui.app import AndroidTVRemoteApp
 from android_tv_remote.ui.keymap import Keymap
@@ -33,6 +22,17 @@ from android_tv_remote.ui.theme import (
     solarized_stylesheet,
     surface_palette,
 )
+from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, Qt, pyqtSignal
+from PyQt6.QtGui import (
+    QFocusEvent,
+    QInputMethodEvent,
+    QKeyEvent,
+    QMouseEvent,
+    QPalette,
+    QWheelEvent,
+)
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton
 
 
 class FakeMouse(QObject):
@@ -572,6 +572,7 @@ class TestRemoteInput(RemoteUiCase):
         self.assertTrue(editor.hasFocus())
         self.assertEqual(self.window.input_mode.text(), "Typing mode")
         QTest.keyClicks(editor, "hello? hjkl mM!")
+        self.assertEqual(editor.text(), "hello? hjkl mM!")
         self.assertEqual(
             self.controller.send_text.call_args_list,
             [call(char) for char in "hello? hjkl mM!"],
@@ -593,6 +594,7 @@ class TestRemoteInput(RemoteUiCase):
         commit = QInputMethodEvent()
         commit.setCommitString("é")
         QApplication.sendEvent(editor, commit)
+        self.assertEqual(editor.text(), "hello? hjkl mM!ySão Paulo 東京 🐈é")
         self.assertEqual(
             self.controller.send_text.call_args_list,
             [call("São Paulo 東京 🐈"), call("é")],
@@ -618,9 +620,133 @@ class TestRemoteInput(RemoteUiCase):
                 call("FORWARD_DEL"),
                 call("DPAD_LEFT"),
                 call("DPAD_RIGHT"),
-                call("DPAD_CENTER"),
+                call("ENTER"),
             ],
         )
+        self.assertEqual(editor.text(), "")
+
+    def test_enter_and_keypad_enter_submit_only_outside_dpad(self):
+        self.focus_remote()
+        keys = Qt.Key
+        for mode in ("dpad", "pointer", "typing"):
+            if mode == "pointer":
+                self.press(keys.Key_F2)
+            elif mode == "typing":
+                self.press(keys.Key_I)
+            self.press(keys.Key_Return)
+            self.repeat(keys.Key_Return)
+            self.press(keys.Key_Enter, Qt.KeyboardModifier.KeypadModifier)
+            self.assertEqual(self.window.input_session.state.mode, mode)
+        self.assertEqual(
+            self.controller.send_key.call_args_list,
+            [call("DPAD_CENTER")] * 2 + [call("ENTER")] * 4,
+        )
+        self.mouse.report.assert_not_called()
+
+    def test_local_url_edits_and_paste_do_not_replay_the_prefix(self):
+        self.focus_remote()
+        self.press(Qt.Key.Key_F2)
+        self.controller.send_text = Mock()
+        buttons = {
+            button.text(): button
+            for button in self.window.keyboard_section.findChildren(QPushButton)
+        }
+        QApplication.clipboard().setText("https://tv.test/🐈")
+        buttons["Paste"].click()
+        editor = self.window.txt_input
+        self.assertTrue(editor.hasFocus())
+        self.assertEqual(editor.text(), "https://tv.test/🐈")
+        self.controller.send_text.assert_called_once_with(editor.text())
+        self.press(Qt.Key.Key_Left)
+        self.press(Qt.Key.Key_Backspace)
+        QApplication.clipboard().setText("?q=")
+        self.press(
+            Qt.Key.Key_V,
+            Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+        )
+        self.assertEqual(editor.text(), "https://tv.test?q=🐈")
+        self.assertEqual(
+            self.controller.send_key.call_args_list,
+            [call("DPAD_LEFT"), call("DEL")],
+        )
+        self.assertEqual(
+            self.controller.send_text.call_args_list,
+            [call("https://tv.test/🐈"), call("?q=")],
+        )
+        buttons["Enter"].click()
+        self.controller.send_key.assert_called_with("ENTER")
+        self.assertEqual(editor.text(), "")
+        self.press(Qt.Key.Key_Escape)
+        self.assertTrue(self.pad.pointer_active)
+
+    def test_selection_and_replacement_follow_the_local_caret(self):
+        self.focus_remote()
+        self.press(Qt.Key.Key_I)
+        editor = self.window.txt_input
+        self.controller.send_text = Mock()
+        QTest.keyClicks(editor, "abbbc")
+        self.controller.send_text.reset_mock()
+        self.controller.send_key.reset_mock()
+        editor.setCursorPosition(1)
+        self.assertEqual(
+            self.controller.send_key.call_args_list, [call("DPAD_LEFT")] * 4
+        )
+        editor.setSelection(1, 2)
+        QApplication.clipboard().setText("x")
+        editor.paste()
+        self.assertEqual(editor.text(), "axbc")
+        self.controller.send_text.assert_called_once_with("x")
+        self.assertEqual(
+            self.controller.send_key.call_args_list[4:],
+            [call("DPAD_RIGHT")] * 2 + [call("DEL")] * 2,
+        )
+        self.press(Qt.Key.Key_Escape)
+        self.assertEqual(editor.text(), "")
+
+    def test_click_moves_both_carets_by_visible_characters(self):
+        self.focus_remote()
+        self.press(Qt.Key.Key_I)
+        editor = self.window.txt_input
+        self.controller.send_text = Mock()
+        QApplication.clipboard().setText("a👩‍💻e\u0301")
+        editor.paste()
+        QTest.mouseClick(
+            editor,
+            Qt.MouseButton.LeftButton,
+            pos=QPoint(1, editor.height() // 2),
+        )
+        self.assertEqual(editor.cursorPosition(), 0)
+        self.assertEqual(
+            self.controller.send_key.call_args_list, [call("DPAD_LEFT")] * 3
+        )
+        QTest.keyClicks(editor, "z")
+        self.assertEqual(editor.text(), "za👩‍💻e\u0301")
+        self.controller.send_text.assert_called_with("z")
+
+    def test_switching_windows_to_copy_preserves_the_local_text(self):
+        self.focus_remote()
+        self.press(Qt.Key.Key_I)
+        self.controller.send_text = Mock()
+        editor = self.window.txt_input
+        QTest.keyClicks(editor, "https://")
+        QApplication.sendEvent(self.window, QEvent(QEvent.Type.WindowDeactivate))
+        QApplication.sendEvent(
+            editor,
+            QFocusEvent(QEvent.Type.FocusOut, Qt.FocusReason.ActiveWindowFocusReason),
+        )
+        QApplication.clipboard().setText("tv.test")
+        QApplication.sendEvent(
+            editor,
+            QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.ActiveWindowFocusReason),
+        )
+        self.press(Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(editor.text(), "https://tv.test")
+        self.assertEqual(
+            self.controller.send_text.call_args_list,
+            [call(char) for char in "https://"] + [call("tv.test")],
+        )
+        self.window.handle_disconnected()
+        self.assertEqual(editor.text(), "")
 
     def test_typing_restores_captured_mouse_without_another_click(self):
         if not self.pad.can_capture:
@@ -635,6 +761,9 @@ class TestRemoteInput(RemoteUiCase):
                 pos=self.pad.rect().center(),
             )
         self.assertIs(self.pad.mouseGrabber(), self.pad)
+        self.press(keys.Key_Return)
+        self.controller.send_key.assert_called_once_with("ENTER")
+        self.controller.send_key.reset_mock()
         self.press(keys.Key_I)
         self.assertTrue(self.window.txt_input.hasFocus())
         self.assertFalse(self.pad.pointer_active)
@@ -728,6 +857,7 @@ class TestRemoteInput(RemoteUiCase):
             self.press(keys.Key_F1)
         self.window.tabs.setCurrentWidget(self.window.remote_scroll)
         self.mouse.pinRequested.emit()
+        self.assertFalse(self.window.keyboard_section.isEnabled())
         QTest.keyClicks(self.window.trackpad_pin, "hjkM?")
         self.press(keys.Key_F2)
         self.assertEqual(self.window.trackpad_pin.text(), "hjkM?")

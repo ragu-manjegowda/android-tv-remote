@@ -34,6 +34,7 @@ class InputEvent(Enum):
     EDITOR_BLUR = auto()
     POINTER_BLUR = auto()
     POINTER_LOST = auto()
+    WINDOW_DEACTIVATE = auto()
     RESET = auto()
 
 
@@ -57,6 +58,7 @@ _RESUME = {typing: origin for origin, typing in _TYPING.items()}
 _LEAVE_POINTER = dict.fromkeys(
     (InputState.POINTER, InputState.CAPTURED), InputState.DPAD
 )
+_RELEASE_CAPTURE = _LEAVE_POINTER | dict.fromkeys(_RESUME, InputState.TYPING)
 _TRANSITIONS = {
     InputEvent.TYPE: _TYPING,
     InputEvent.EDITOR_FOCUS: _TYPING,
@@ -66,7 +68,8 @@ _TRANSITIONS = {
     InputEvent.CAPTURE: dict.fromkeys(InputState, InputState.CAPTURED),
     InputEvent.EDITOR_BLUR: dict.fromkeys(_RESUME, InputState.DPAD),
     InputEvent.POINTER_BLUR: _LEAVE_POINTER,
-    InputEvent.POINTER_LOST: _LEAVE_POINTER | dict.fromkeys(_RESUME, InputState.TYPING),
+    InputEvent.POINTER_LOST: _RELEASE_CAPTURE,
+    InputEvent.WINDOW_DEACTIVATE: _RELEASE_CAPTURE,
     InputEvent.RESET: dict.fromkeys(InputState, InputState.DPAD),
 }
 _FOCUS_REQUESTS = {

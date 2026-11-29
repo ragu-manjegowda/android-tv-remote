@@ -210,23 +210,29 @@ Menu, media keys, and Alt+F4 keep their local behavior.
 | I | Type in the focused TV field from D-pad or pointer mode |
 | Esc or `Ctrl+[` | While typing, return to the previous mode; from pointer mode, return to D-pad; from D-pad, send TV Back |
 | Backspace | Send TV Back once per press in D-pad or pointer mode without leaving the mode. While typing, delete the preceding character. |
-| Home | D-pad: open the Android TV home screen. Stays local in pointer mode and while typing. |
+| Home | D-pad: open the Android TV home screen. In Keyboard input, move to the start of the locally typed text. |
 | Arrow keys | Move the D-pad |
-| Enter / Return | TV OK |
+| Enter / Return | D-pad: TV OK. Pointer or typing: send Android Enter (e.g. Go in a browser). |
 
 Pointer shortcuts are the same whether you enter with **Ctrl+M** / **F2** or click
 the trackpad to capture the desktop mouse. Capture also sends mouse motion to the TV.
 
-For example, click the TV browser’s address bar with the pointer, press **i**
-and type or paste the URL. Press **Esc** to resume the pointer without another
-click. If you started from D-pad mode instead, **Esc** returns to D-pad.
+For example, click the TV browser’s address bar, press **i**, then type or paste
+the URL (**Ctrl+V**, **Ctrl+Shift+V**, or the **Paste** button). Text is sent
+as you enter it. Press **Enter**, or click **Enter** beside the field, to send
+the Android keyboard Enter key. The TV app decides whether that means Go,
+Search, or Done. **Esc** returns to the pointer (or D-pad if you started there).
 
-You can also click **Keyboard input** on the desktop. The app forwards
-committed text at the TV cursor, not desktop key positions. The desktop
-input clears as it sends; use the TV field to see and edit the result.
-Left/Right move the TV caret, Backspace/Delete edit at the caret, and Enter
-sends OK. While typing, press **Esc** or `Ctrl+[` to leave the field before
-using volume shortcuts. Remote shortcuts are disabled during pairing.
+**Keyboard input** shows what you entered on this laptop. Click within it or
+use the arrow keys, Backspace, and Delete to edit without resending the whole
+line. It is not a copy of the TV field: pre-existing text and changes made by
+another remote are not shown. Moving the caret past the known text, submitting,
+or leaving typing mode clears the local display, not the TV field.
+
+If a paste appears on the laptop but not on the TV, click the TV field again
+and try a short word. To check whether the phone remote makes a difference,
+try that same field with the phone app disconnected, then connected. The local
+display confirms what you entered, not that the TV accepted it.
 
 #### Customize shortcuts
 

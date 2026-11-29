@@ -9,11 +9,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, Mock, patch
 
-from androidtvremote2 import AndroidTVRemote
-from androidtvremote2.remotemessage_pb2 import RemoteDirection, RemoteMessage
-
 from android_tv_remote.core.config import Config
 from android_tv_remote.core.controller import AndroidTVController
+from androidtvremote2 import AndroidTVRemote
+from androidtvremote2.remotemessage_pb2 import RemoteDirection, RemoteMessage
+from google.protobuf.internal.decoder import _DecodeVarint
 
 
 class TestTVRemote(unittest.IsolatedAsyncioTestCase):
@@ -172,12 +172,18 @@ class TestTVRemote(unittest.IsolatedAsyncioTestCase):
     def sent_message(self, transport):
         frame = b"".join(args[0] for args, kwargs in transport.write.call_args_list)
         self.assertTrue(frame)
-        self.assertEqual(frame[0], len(frame) - 1)
-        return RemoteMessage.FromString(frame[1:])
+        size, offset = _DecodeVarint(frame, 0)
+        self.assertEqual(size, len(frame) - offset)
+        return RemoteMessage.FromString(frame[offset:])
 
-    async def test_bookmark_and_fullscreen_send_android_key_codes(self):
+    async def test_remote_actions_send_distinct_android_key_codes(self):
         controller, _, transport = await self.connect_mock_tv()
-        for key, code in (("BOOKMARK", 174), ("FULLSCREEN", 325)):
+        for key, code in (
+            ("DPAD_CENTER", 23),
+            ("ENTER", 66),
+            ("BOOKMARK", 174),
+            ("FULLSCREEN", 325),
+        ):
             with self.subTest(key=key):
                 transport.write.reset_mock()
                 controller.send_key(key)
@@ -187,7 +193,8 @@ class TestTVRemote(unittest.IsolatedAsyncioTestCase):
 
     async def test_text_is_inserted_once_into_current_tv_field(self):
         controller, receive, transport = await self.connect_mock_tv()
-        for field, text in ((21, "h"), (21, "i"), (22, "São 東京?")):
+        url = "https://example.test/?" + "q=São東京&" * 30
+        for field, text in ((21, "h"), (21, "i"), (22, url)):
             message = RemoteMessage()
             message.remote_ime_key_inject.app_info.counter = 7
             message.remote_ime_key_inject.text_field_status.counter_field = field

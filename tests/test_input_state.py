@@ -55,13 +55,17 @@ class TestInputState(unittest.TestCase):
 
     def test_cancellation_never_focuses_a_widget_or_sends_back(self):
         for state in InputState:
-            for event in (InputEvent.RESET, InputEvent.POINTER_LOST):
+            for event in (
+                InputEvent.RESET,
+                InputEvent.POINTER_LOST,
+                InputEvent.WINDOW_DEACTIVATE,
+            ):
                 with self.subTest(state=state, event=event):
                     session = self.session_at(state)
                     transition = session.dispatch(event)
                     expected = (
                         InputState.TYPING
-                        if state.mode == "typing" and event is InputEvent.POINTER_LOST
+                        if state.mode == "typing" and event is not InputEvent.RESET
                         else InputState.DPAD
                     )
                     self.assertIs(transition.current, expected)

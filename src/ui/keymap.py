@@ -42,15 +42,22 @@ _GROUPS = (
         tuple(f"dpad_{name}" for name in DIRECTIONS),
         "D-pad: left, down, up, right",
     ),
-    (("dpad_center",), "TV OK"),
+    (("dpad_center",), "D-pad: TV OK"),
+    (("enter",), "Pointer: send Android Enter"),
 )
 
 
 def _modes(action):
-    if action in ("click", "scroll_up", "scroll_down") or action.startswith("fast_"):
+    if action in (
+        "click",
+        "enter",
+        "scroll_up",
+        "scroll_down",
+    ) or action.startswith("fast_"):
         return ("pointer",)
     if action in (
         "bookmark",
+        "dpad_center",
         "fullscreen",
         "home",
         "media_play_pause",

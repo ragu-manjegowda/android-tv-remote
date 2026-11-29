@@ -102,6 +102,10 @@
         "dpad_center": [
             "Enter",
             "Return"
+        ],
+        "enter": [
+            "Enter",
+            "Return"
         ]
     }
 }

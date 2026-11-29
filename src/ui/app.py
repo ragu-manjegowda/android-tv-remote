@@ -1,29 +1,12 @@
 # Copyright (c) 2025 Rex Ackermann. All rights reserved.
 # Modified by Ragu Manjegowda (@ragu-manjegowda).
 # Licensed under the MIT License.
-import sys
-import time
 import asyncio
 import logging
-import qasync
-from PyQt6.QtWidgets import (
-    QApplication,
-    QMainWindow,
-    QWidget,
-    QVBoxLayout,
-    QHBoxLayout,
-    QPushButton,
-    QListWidgetItem,
-    QMessageBox,
-    QInputDialog,
-    QLineEdit,
-    QTabWidget,
-    QGridLayout,
-    QSizePolicy,
-)
-from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal, QSize
-from PyQt6.QtGui import QCursor
+import sys
+import time
 
+import qasync
 from android_tv_remote.backends.adb_mouse import AdbMouse
 from android_tv_remote.backends.shield_mouse import ShieldMouse
 from android_tv_remote.core.config import cfg
@@ -47,6 +30,23 @@ from android_tv_remote.ui.surfaces import (
     label,
 )
 from android_tv_remote.ui.trackpad import TrackpadWidget
+from PyQt6.QtCore import QEvent, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QCursor
+from PyQt6.QtWidgets import (
+    QApplication,
+    QGridLayout,
+    QHBoxLayout,
+    QInputDialog,
+    QLineEdit,
+    QListWidgetItem,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QSizePolicy,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +141,7 @@ class AndroidTVRemoteApp(QMainWindow):
             (self.trackpad, QEvent.Type.FocusOut): InputEvent.POINTER_BLUR,
             (self.trackpad, QEvent.Type.Hide): InputEvent.POINTER_LOST,
             (self.remote_scroll, QEvent.Type.Hide): InputEvent.RESET,
-            (self, QEvent.Type.WindowDeactivate): InputEvent.RESET,
+            (self, QEvent.Type.WindowDeactivate): InputEvent.WINDOW_DEACTIVATE,
         }
         for widget in (
             self,
@@ -276,8 +276,12 @@ class AndroidTVRemoteApp(QMainWindow):
             self._key_row((("■ Stop", "MEDIA_STOP", "Stop"),))
         )
         controls.addWidget(self.playback_section)
-        keyboard = Surface("Keyboard input")
         self.txt_input = TVKeyboard(self.keymap)
+        paste = QPushButton("Paste")
+        paste.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        paste.setToolTip("Send text from the laptop clipboard to the focused TV field")
+        paste.clicked.connect(self._paste_to_tv)
+        self.keyboard_section = Surface("Keyboard input", action=paste)
         self.txt_input.textCommitted.connect(
             lambda text: self.tv_controller.send_text(text)
         )
@@ -285,8 +289,15 @@ class AndroidTVRemoteApp(QMainWindow):
         self.txt_input.finishedTyping.connect(
             lambda: self._input_event(InputEvent.FINISH_TYPING)
         )
-        keyboard.body.addWidget(self.txt_input)
-        controls.addWidget(keyboard)
+        keyboard_row = QHBoxLayout()
+        keyboard_row.addWidget(self.txt_input, 1)
+        submit = QPushButton("Enter")
+        submit.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        submit.setToolTip("Send Android Enter (for example, Go in a browser)")
+        submit.clicked.connect(self.txt_input.submit)
+        keyboard_row.addWidget(submit)
+        self.keyboard_section.body.addLayout(keyboard_row)
+        controls.addWidget(self.keyboard_section)
         controls.addWidget(self._build_shortcuts_card())
         controls.addStretch()
         self.tabs.addTab(self.remote_scroll, "Remote")
@@ -332,6 +343,8 @@ class AndroidTVRemoteApp(QMainWindow):
             self.tv_controller.send_key("BACK")
         if previous is current:
             return
+        if previous.mode == "typing" and current.mode != "typing":
+            self.txt_input.reset_echo()
         self.trackpad.apply_transition(previous, capture_at)
         caption, target = self._mode_views[current.mode]
         self.input_mode.setText(caption)
@@ -339,6 +352,10 @@ class AndroidTVRemoteApp(QMainWindow):
             if target is not self.remote_scroll:
                 self.remote_scroll.ensureWidgetVisible(target)
             target.setFocus()
+
+    def _paste_to_tv(self):
+        self._input_event(InputEvent.TYPE)
+        self.txt_input.paste()
 
     def _key_button(self, text, key, name, long_key=None, repeat=False):
         button = LongPressButton(text) if long_key or repeat else QPushButton(text)
@@ -510,9 +527,15 @@ class AndroidTVRemoteApp(QMainWindow):
             self.power_section,
             self.volume_section,
             self.playback_section,
-            self.txt_input,
         ):
             widget.setEnabled(enabled)
+        self.keyboard_section.setEnabled(enabled and self.trackpad_pin_row.isHidden())
+
+    def _set_pin_visible(self, visible):
+        self.trackpad_pin_row.setVisible(visible)
+        self.keyboard_section.setEnabled(
+            self.tv_controller.is_connected and not visible
+        )
 
     def setup_callbacks(self):
         self.tv_controller.on_connect_callback = self.handle_connected
@@ -705,7 +728,7 @@ class AndroidTVRemoteApp(QMainWindow):
     def _disconnect_trackpad(self):
         self.trackpad_needs_pairing = False
         self.forget_button.setEnabled(False)
-        self.trackpad_pin_row.hide()
+        self._set_pin_visible(False)
         self.trackpad_pin.clear()
         self.trackpad.set_status("Connect to a TV to use the trackpad.")
         self.trackpad_buttons.setEnabled(False)
@@ -767,7 +790,7 @@ class AndroidTVRemoteApp(QMainWindow):
         self.trackpad.set_status("Enter the PIN displayed on your Shield.")
         self.trackpad_pin.clear()
         self.trackpad_pin_row.setEnabled(True)
-        self.trackpad_pin_row.show()
+        self._set_pin_visible(True)
         self.trackpad_pin.setFocus()
 
     def _submit_trackpad_pin(self):
@@ -802,7 +825,7 @@ class AndroidTVRemoteApp(QMainWindow):
     def _pointer_ready(self):
         self._trackpad_state("ready")
         self.trackpad_needs_pairing = False
-        self.trackpad_pin_row.hide()
+        self._set_pin_visible(False)
         self.trackpad_retry.hide()
         self.trackpad.set_status()
         self.trackpad_buttons.setEnabled(True)
@@ -811,7 +834,7 @@ class AndroidTVRemoteApp(QMainWindow):
     def _pointer_failed(self, message):
         self._trackpad_state("unavailable")
         self.trackpad_needs_pairing = False
-        self.trackpad_pin_row.hide()
+        self._set_pin_visible(False)
         self.trackpad_pin.clear()
         self.trackpad_retry.setText("Retry trackpad")
         self.trackpad.set_status(f"Trackpad unavailable\n{message}")
@@ -909,6 +932,11 @@ class AndroidTVRemoteApp(QMainWindow):
         kind = event.type()
         if kind != QEvent.Type.KeyPress:
             notification = self._input_notifications.get((watched, kind))
+            if notification is InputEvent.EDITOR_BLUR and event.reason() in (
+                Qt.FocusReason.ActiveWindowFocusReason,
+                Qt.FocusReason.PopupFocusReason,
+            ):
+                return super().eventFilter(watched, event)
             if notification is not None:
                 self._input_event(notification)
             return super().eventFilter(watched, event)
@@ -938,6 +966,8 @@ class AndroidTVRemoteApp(QMainWindow):
             "fullscreen",
             "search",
             "click",
+            "dpad_center",
+            "enter",
             "volume_mute",
             "media_play_pause",
         ):
